@@ -11,7 +11,9 @@ Escrita desde cero en Python + NumPy: motor de gradientes automáticos propio, s
 >   perceptrón denso (95,0 % frente a 90,8 % con ~5.000 parámetros). Pero un perceptrón disperso *normal* con el
 >   mismo tipo de campo (parches 4×4, o 16 píxeles al azar) gana a la dendrítica en las 12 comparaciones semilla a
 >   semilla. Un último control, con la misma anchura y el mismo presupuesto, descarta que la culpa sea del cuello de
->   botella del soma. Lo que ayuda es mirar parches locales, no las dendritas.
+>   botella del soma. En MNIST, los parches locales mejoraron la tasa de acierto tanto del MLP disperso como de la
+>   red dendrítica frente al muestreo aleatorio de píxeles. El MLP disperso con parches obtuvo el mejor resultado en
+>   los dos tamaños evaluados.
 >
 > Todos los números están abajo, semilla a semilla. Los resultados negativos también cuentan.
 
@@ -285,8 +287,9 @@ Mejora al pasar de 32 a 64 unidades antes de la salida, por semilla (puntos porc
 - **El único duelo que gana la dendrítica** es contra el MLP de 32 unidades con los mismos píxeles (95,0 % frente a
   94,5 %). Pero ahí la dendrítica tiene un 56 % más de parámetros (4.970 frente a 3.190 de media).
 
-**Conclusión de la v0.2:** en esta implementación, las dendritas no explican ninguna ventaja. Lo que funciona es
-que cada unidad vea un trozo local de la imagen. Con esto se cierra la v0.2.
+**Conclusión de la v0.2:** en el control de unos 5.000 parámetros, el MLP disperso superó a la red dendrítica
+evaluada con parches del mismo tipo, el mismo presupuesto y la misma anchura antes de la salida. La ventaja fue de
+0,53 puntos porcentuales con 32 unidades y de 1,08 con 64. Con esto se cierra la v0.2.
 
 ## Demo visual
 
