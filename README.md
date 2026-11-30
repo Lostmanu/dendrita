@@ -305,6 +305,21 @@ curva de pérdida con cada brote (▲) y cada poda (▼). Con la semilla por def
 poda), así que no verás ningún ▼; prueba otras semillas con `python demo/make_demo.py --seed N`. También puedes abrir
 `demo/index.html` directamente con doble clic.
 
+### Dibuja un número
+
+En `demo/dibuja/index.html` (o <http://localhost:8000/dibuja/> con el servidor de arriba) dibujas un dígito con el
+ratón o el dedo y la red lo adivina mientras dibujas, con la probabilidad de cada dígito. También muestra el dibujo
+tal como lo ve la red (28 × 28 píxeles, centrado como MNIST) y, si quieres, qué ramas se activan. Todo el cálculo se
+hace en el navegador con los pesos de una red ya entrenada (97,3 % en el examen de MNIST). Para volver a entrenarla:
+
+```powershell
+python demo/make_digits_model.py
+```
+
+Entrena 10 épocas con los dígitos desplazados al azar hasta 2 píxeles, para que tolere dibujos mal centrados, y
+guarda los pesos en `demo/dibuja/modelo.js`. `tests/test_dibuja.py` comprueba que el código del navegador da las
+mismas probabilidades que Python.
+
 ## Uso
 
 ```python

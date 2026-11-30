@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dibuja un número · Dendrita</title>
+<meta name="description" content="Dibuja un dígito y la red neuronal de Dendrita, entrenada con 60.000 dígitos escritos a mano, intenta adivinarlo en tu navegador.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,400..700&family=Literata:ital,opsz,wght@0,7..72,400..650;1,7..72,400&display=swap">
+<style>
+  /* Mismos tokens que la demo del entrenamiento (demo/index.html) */
+  :root {
+    --bg: oklch(1 0 0);
+    --surface: oklch(0.972 0.004 40);
+    --rule: oklch(0.885 0.006 40);
+    --rule-strong: oklch(0.78 0.008 40);
+    --ink: oklch(0.22 0.012 40);
+    --ink-soft: oklch(0.33 0.012 40);
+    --muted: oklch(0.48 0.012 40);
+    --rust: oklch(0.53 0.155 40);
+    --rust-ink: oklch(0.45 0.14 40);
+    --graphite: oklch(0.36 0.06 250);
+    --sans: "Archivo", "Segoe UI", system-ui, sans-serif;
+    --serif: "Literata", Georgia, "Times New Roman", serif;
+  }
+  *, *::before, *::after { box-sizing: border-box }
+  [hidden] { display: none !important }
+  html { -webkit-text-size-adjust: 100% }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 400 1.125rem/1.65 var(--serif); font-optical-sizing: auto }
+  a { color: var(--rust-ink); text-underline-offset: 0.18em; text-decoration-thickness: 1px }
+  a:hover { text-decoration-thickness: 2px }
+  :focus-visible { outline: 2px solid var(--rust); outline-offset: 3px; border-radius: 2px }
+  .column { width: min(41rem, 100% - 2.5rem); margin-inline: auto }
+  .wide { width: min(66rem, 100% - 2.5rem); margin-inline: auto }
+
+  header { padding-block: clamp(1.75rem, 4vw, 2.75rem) clamp(1.5rem, 3vw, 2.25rem) }
+  .back { font: 450 0.9rem/1.4 var(--sans) }
+  h1 { font: 650 clamp(2.3rem, 1.6rem + 2.8vw, 3.4rem)/1.02 var(--sans); letter-spacing: -0.026em; margin: 1.1rem 0 0.9rem; text-wrap: balance }
+  .dek { font-size: clamp(1.15rem, 1.05rem + 0.4vw, 1.32rem); line-height: 1.5; margin: 0; color: var(--ink-soft); text-wrap: pretty }
+
+  .plate { background: var(--surface); border-block: 1px solid var(--rule); padding-block: clamp(1.5rem, 3.2vw, 2.5rem) }
+  .bench { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: clamp(1.5rem, 4vw, 3.5rem); align-items: start }
+  .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; margin: 0 0 0.6rem; font: 620 0.98rem/1.25 var(--sans) }
+  .panel-head small { font: 420 0.82rem/1.25 var(--sans); color: var(--muted); text-align: right }
+
+  /* recuadro de dibujo */
+  .pad { position: relative; width: 100%; aspect-ratio: 1; background: var(--bg); box-shadow: 0 0 0 1px var(--rule-strong); border-radius: 2px }
+  .pad::before { content: ""; position: absolute; inset: 14%; border: 1px dashed var(--rule); pointer-events: none }
+  .pad canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; display: block }
+  .pad .hint { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; pointer-events: none;
+               font: 450 0.95rem/1.4 var(--sans); color: var(--muted); text-align: center; padding: 1rem }
+  .actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.85rem }
+  button {
+    font: 560 0.9rem/1 var(--sans); color: var(--ink); background: var(--bg); cursor: pointer;
+    border: 1px solid var(--rule-strong); border-radius: 6px; padding: 0.6rem 0.9rem;
+  }
+  button:hover { border-color: var(--ink-soft) }
+  button.primary { background: var(--rust); border-color: var(--rust); color: oklch(1 0 0) }
+  button.primary:hover { background: var(--rust-ink); border-color: var(--rust-ink) }
+
+  /* respuesta */
+  .answer { display: flex; align-items: flex-end; gap: 1.1rem; min-height: 7.5rem; margin-bottom: 0.4rem }
+  .guess { font: 700 clamp(5.5rem, 4rem + 4vw, 7.5rem)/0.82 var(--sans); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; min-width: 0.62em }
+  .guess.empty { color: var(--rule-strong) }
+  .verdict { font: 420 1rem/1.45 var(--sans); color: var(--ink-soft); padding-bottom: 0.35rem; text-wrap: pretty }
+  .verdict strong { color: var(--ink); font-weight: 620 }
+  .verdict .ok { color: var(--rust-ink); font-weight: 620 }
+
+  .bars { list-style: none; margin: 0.9rem 0 0; padding: 0; display: grid; gap: 0.32rem }
+  .bars li { display: grid; grid-template-columns: 1.1rem minmax(0, 1fr) 3.6rem; align-items: center; gap: 0.6rem;
+             font: 500 0.88rem/1 var(--sans); font-variant-numeric: tabular-nums }
+  .bars .track { height: 0.62rem; background: var(--bg); box-shadow: inset 0 0 0 1px var(--rule); border-radius: 1px; overflow: hidden }
+  .bars .fill { display: block; height: 100%; width: 0; background: var(--graphite); opacity: 0.55; transition: width 0.12s ease-out }
+  .bars li.top .fill { background: var(--rust); opacity: 1 }
+  .bars li.top { font-weight: 650 }
+  .bars .p { text-align: right; color: var(--muted) }
+  .bars li.top .p { color: var(--ink) }
+
+  /* lo que ve la red */
+  .seen { margin-top: clamp(1.5rem, 3vw, 2rem); display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr); gap: 1rem 1.25rem; align-items: start }
+  .seen-img { position: relative; width: 100%; aspect-ratio: 1; box-shadow: 0 0 0 1px var(--rule-strong); background: var(--bg) }
+  .seen-img canvas, .seen-img svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block }
+  .seen-img canvas { image-rendering: pixelated }
+  .seen p { margin: 0; font: 400 0.9rem/1.55 var(--serif); color: var(--ink-soft) }
+  .toggle { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.7rem; font: 500 0.88rem/1.3 var(--sans); color: var(--ink); cursor: pointer }
+  .toggle input { width: 1.05rem; height: 1.05rem; accent-color: var(--rust); margin: 0 }
+
+  article { padding-block: clamp(2.25rem, 5vw, 3.25rem) clamp(2.5rem, 6vw, 4rem) }
+  article h2 { font: 640 clamp(1.3rem, 1.15rem + 0.5vw, 1.5rem)/1.2 var(--sans); letter-spacing: -0.012em; margin: 2.2rem 0 0.6rem }
+  article h2:first-child { margin-top: 0 }
+  article p { margin: 0 0 1rem; text-wrap: pretty }
+  footer { border-top: 1px solid var(--rule); padding-block: 1.25rem 2rem; font: 420 0.85rem/1.5 var(--sans); color: var(--muted) }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+  .missing { padding: 1rem 1.25rem; border: 1px solid var(--rule-strong); background: var(--bg); font: 450 0.95rem/1.5 var(--sans) }
+
+  @media (max-width: 760px) {
+    .bench { grid-template-columns: minmax(0, 1fr) }
+    .pad { max-width: 26rem; justify-self: center }
+  }
+  @media (max-width: 420px) {
+    .seen { grid-template-columns: minmax(0, 8.5rem) minmax(0, 1fr) }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important }
+  }
+  @media (min-width: 761px) and (max-height: 900px) {
+    /* portátiles: que el recuadro y sus botones quepan sin desplazarse */
+    header { padding-block: 1.25rem 1rem }
+    h1 { margin: 0.6rem 0 0.5rem; font-size: 2.6rem }
+    .plate { padding-block: 1.25rem }
+    .pad { width: min(100%, max(18rem, 100svh - 21rem)) }
+  }
+  @media (forced-colors: active) {
+    /* el dibujo es tinta sobre blanco: se mantiene aunque el tema de alto contraste sea oscuro */
+    .pad, .seen-img, .bars .track, .bars .fill { forced-color-adjust: none }
+  }
+</style>
+</head>
+<body>
+<header class="column">
+  <a class="back" href="../index.html">Volver a la demo del entrenamiento</a>
+  <h1>Dibuja un número</h1>
+  <p class="dek">La red de Dendrita que aprendió con 60.000 dígitos escritos a mano intenta adivinar el tuyo mientras
+    lo dibujas. Todo el cálculo ocurre en tu navegador.</p>
+</header>
+
+<main>
+<section class="plate" aria-label="Dibujo y respuesta de la red">
+  <div class="wide">
+    <p class="missing" id="missing" hidden>Faltan los datos de la red. Genéralos con
+      <code>python demo/make_digits_model.py</code> y vuelve a abrir esta página.</p>
+    <div class="bench" id="bench">
+      <div>
+        <p class="panel-head"><span>Tu dibujo</span><small>con el ratón o el dedo</small></p>
+        <div class="pad">
+          <canvas id="pad" width="640" height="640" role="img" aria-label="Recuadro para dibujar un dígito del 0 al 9 con el ratón o el dedo"></canvas>
+          <p class="hint" id="hint">Dibuja un dígito del 0 al 9.<br>Grande y sin salirte del recuadro funciona mejor.</p>
+        </div>
+        <div class="actions">
+          <button type="button" id="clear">Borrar dibujo</button>
+          <button type="button" class="primary" id="sample">Probar con un dígito del examen</button>
+        </div>
+      </div>
+
+      <div>
+        <p class="panel-head"><span>La red dice</span><small id="model-note"></small></p>
+        <div class="answer">
+          <div class="guess empty" id="guess" aria-hidden="true">?</div>
+          <p class="verdict" id="verdict">Todavía no hay nada que adivinar.</p>
+        </div>
+        <p class="sr-only" id="announce" aria-live="polite"></p>
+        <ul class="bars" id="bars" aria-label="Probabilidad de cada dígito"></ul>
+
+        <div class="seen">
+          <div class="seen-img">
+            <canvas id="seen" width="28" height="28" role="img" aria-label="Tu dibujo reducido a 28 × 28 píxeles, como lo ve la red"></canvas>
+            <svg id="overlay" viewBox="0 0 28 28" aria-hidden="true"></svg>
+          </div>
+          <div>
+            <p><b style="font: 620 0.92rem var(--sans); color: var(--ink)">Lo que ve la red.</b> Tu dibujo recortado,
+              reducido a 28 × 28 píxeles y centrado, igual que los dígitos con los que aprendió.</p>
+            <label class="toggle"><input type="checkbox" id="show-branches"> Mostrar las ramas más activas</label>
+            <p id="branches-note" hidden style="margin-top:0.5rem">Cada cuadrado es el parche de 4 × 4 píxeles que mira
+              una rama de las tres neuronas más activas; cuanto más intenso, más se activa la rama.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<article class="column">
+  <h2>Cómo lo hace</h2>
+  <p>Primero prepara tu dibujo como los dígitos de MNIST: lo recorta, lo reduce hasta que su lado mayor mide 20
+    píxeles sin deformarlo y lo coloca en una imagen de 28 × 28 con su centro de masa en el centro. Luego lo pasa por
+    la red: <span id="arch">64 neuronas dendríticas con 16 ramas cada una</span>. Cada rama mira solo un parche de
+    4 × 4 píxeles, cada neurona combina lo que ven sus ramas y diez neuronas de salida, una por dígito, dan la
+    probabilidad final.</p>
+  <p>La red no se entrena aquí: viene ya entrenada, y esta página solo hace las cuentas con sus pesos.</p>
+
+  <h2>Por qué a veces falla</h2>
+  <p>En el examen de MNIST, con 10.000 dígitos que no vio al entrenar, acierta <span id="exam-acc">un 97 %</span>.
+    Con tus dibujos puede fallar más: dibujar con el ratón o el dedo no se parece del todo a escribir con bolígrafo, y
+    la red solo conoce la letra de las personas que escribieron esos 60.000 dígitos. Si duda, prueba a dibujar más
+    grande, con trazos continuos y sin salirte del recuadro. No hace falta centrarlo: la página lo centra sola.</p>
+</article>
+</main>
+
+<footer>
+  <div class="column" id="foot">Red entrenada con <code>python demo/make_digits_model.py</code>.</div>
+</footer>
+
+<script src="modelo.js"></script>
+<script src="red.js"></script>
+<script>
+(() => {
+  "use strict";
+  const M = window.DENDRITA_DIGITOS, R = window.DendritaRed;
+  const $ = id => document.getElementById(id);
+  if (!M || !R) { $("missing").hidden = false; $("bench").hidden = true; return; }
+
+  const root = getComputedStyle(document.documentElement);
+  function oklch(name) {   // OKLCH → sRGB, para pintar en canvas con los mismos colores que el CSS
+    const m = root.getPropertyValue(name).match(/oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)/);
+    const L = +m[1], C = +m[2], h = +m[3] * Math.PI / 180, a = C * Math.cos(h), b = C * Math.sin(h);
+    const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3, mm = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3,
+          s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+    return [4.0767416621 * l - 3.3077115913 * mm + 0.2309699292 * s,
+            -1.2684380046 * l + 2.6097574011 * mm - 0.3413193965 * s,
+            -0.0041960863 * l - 0.7034186147 * mm + 1.707614701 * s]
+      .map(x => Math.round(255 * Math.min(1, Math.max(0, x <= 0.0031308 ? 12.92 * x : 1.055 * Math.pow(x, 1 / 2.4) - 0.055))));
+  }
+  const INK = oklch("--ink"), RUST = oklch("--rust");
+  // Porcentajes redondeados, sin presentar un redondeo como certeza: 0,99987 se muestra como «> 99,9 %».
+  const pct = v => v >= 0.9995 && v < 1 ? "> 99,9 %"
+    : (100 * v).toLocaleString("es-ES", { maximumFractionDigits: v < 0.995 ? 0 : 1 }) + " %";
+  const seguridad = v => v >= 0.9995 && v < 1 ? "más de un 99,9 %" : `un ${pct(v)}`;
+
+  $("model-note").textContent = `${pct(M.acierto_examen)} en el examen de MNIST`;
+  $("exam-acc").textContent = `un ${pct(M.acierto_examen)}`;
+  $("arch").textContent = `${M.neuronas} neuronas dendríticas con ${M.ramas} ramas cada una`;
+  $("foot").innerHTML = `Red entrenada con <code>python demo/make_digits_model.py</code>: ${M.epocas} épocas, ` +
+    `${pct(M.acierto_examen)} de acierto en el examen de MNIST.`;
+
+  // ------------------------------------------------------------ barras de probabilidad
+  const barras = [];
+  for (let d = 0; d < 10; d++) {
+    const li = document.createElement("li");
+    li.innerHTML = `<span>${d}</span><span class="track"><span class="fill"></span></span><span class="p">–</span>`;
+    $("bars").appendChild(li);
+    barras.push({ li, fill: li.querySelector(".fill"), p: li.querySelector(".p") });
+  }
+
+  // ------------------------------------------------------------ recuadro de dibujo
+  const pad = $("pad"), ctx = pad.getContext("2d");
+  const N = pad.width;
+  const grosor = N / 13;          // trazo proporcional al recuadro, parecido al de un bolígrafo en MNIST
+  const lector = document.createElement("canvas");
+  lector.width = lector.height = 280;
+  const lectorCtx = lector.getContext("2d", { willReadFrequently: true });
+  let activo = null, ultimo = null, ejemplo = null, pendiente = 0;   // activo: el puntero que está dibujando
+
+  function punto(ev) {
+    const r = pad.getBoundingClientRect();
+    return [(ev.clientX - r.left) * N / r.width, (ev.clientY - r.top) * N / r.height];
+  }
+  function trazo(a, b) {
+    ctx.strokeStyle = `rgb(${INK})`; ctx.lineWidth = grosor; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+  }
+  pad.addEventListener("pointerdown", ev => {
+    // un solo puntero a la vez: un segundo dedo o la palma apoyada no deben dibujar
+    if (ev.button !== 0 || (activo !== null && ev.pointerId !== activo)) return;
+    if (ejemplo) borrar();          // dibujar después de un ejemplo empieza un dibujo nuevo
+    activo = ev.pointerId; ultimo = punto(ev);
+    try { pad.setPointerCapture(ev.pointerId); } catch (e) { /* sin captura el trazo sigue funcionando dentro del recuadro */ }
+    trazo(ultimo, ultimo);
+    $("hint").hidden = true;
+    programar();
+    ev.preventDefault();
+  });
+  pad.addEventListener("pointermove", ev => {
+    if (ev.pointerId !== activo) return;
+    const p = punto(ev);
+    trazo(ultimo, p); ultimo = p;
+    programar();
+  });
+  const terminar = ev => { if (ev.pointerId === activo) { activo = null; actualizar(true); } };
+  pad.addEventListener("pointercancel", terminar);
+  pad.addEventListener("lostpointercapture", terminar);
+  window.addEventListener("pointerup", terminar);   // soltar en cualquier sitio termina el trazo
+
+  function programar() {
+    if (!pendiente) pendiente = requestAnimationFrame(() => { pendiente = 0; actualizar(false); });
+  }
+
+  function borrar() {
+    ctx.clearRect(0, 0, N, N);
+    ejemplo = null;
+    $("hint").hidden = false;
+    actualizar(false);
+  }
+  $("clear").addEventListener("click", () => { borrar(); $("announce").textContent = "Dibujo borrado."; });
+
+  let ultimoEjemplo = -1;
+  $("sample").addEventListener("click", () => {
+    let i;
+    do { i = Math.floor(Math.random() * M.ejemplos.length); } while (i === ultimoEjemplo && M.ejemplos.length > 1);
+    ultimoEjemplo = i;
+    ejemplo = M.ejemplos[i];
+    const img = R.desdeBase64(ejemplo.pixeles);
+    const tmp = document.createElement("canvas");
+    tmp.width = tmp.height = 28;
+    const t = tmp.getContext("2d"), datos = t.createImageData(28, 28);
+    for (let k = 0; k < 784; k++) {
+      datos.data[4 * k] = INK[0]; datos.data[4 * k + 1] = INK[1]; datos.data[4 * k + 2] = INK[2];
+      datos.data[4 * k + 3] = Math.round(img[k] * 255);
+    }
+    t.putImageData(datos, 0, 0);
+    ctx.clearRect(0, 0, N, N);
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(tmp, 0, 0, N, N);
+    $("hint").hidden = true;
+    actualizar(true);
+  });
+
+  // ------------------------------------------------------------ predicción y dibujo de resultados
+  const seen = $("seen"), seenCtx = seen.getContext("2d"), seenData = seenCtx.createImageData(28, 28);
+  const overlay = $("overlay"), NS = "http://www.w3.org/2000/svg";
+  let ultimaPrediccion = null;
+
+  function actualizar(anunciar) {
+    lectorCtx.clearRect(0, 0, 280, 280);
+    lectorCtx.imageSmoothingEnabled = true; lectorCtx.imageSmoothingQuality = "high";
+    lectorCtx.drawImage(pad, 0, 0, 280, 280);
+    const px = lectorCtx.getImageData(0, 0, 280, 280).data;
+    const tinta = new Float64Array(280 * 280);
+    for (let k = 0; k < tinta.length; k++) tinta[k] = px[4 * k + 3] / 255;
+    const imagen = R.preparar(tinta, 280, 280);
+    pintarVista(imagen);
+    if (!imagen) { mostrar(null); ultimaPrediccion = null; return; }
+    ultimaPrediccion = R.predecir(M, imagen);
+    mostrar(ultimaPrediccion, anunciar);
+  }
+
+  function pintarVista(imagen) {
+    for (let k = 0; k < 784; k++) {
+      const v = imagen ? imagen[k] : 0;
+      seenData.data[4 * k] = 255 + (INK[0] - 255) * v;
+      seenData.data[4 * k + 1] = 255 + (INK[1] - 255) * v;
+      seenData.data[4 * k + 2] = 255 + (INK[2] - 255) * v;
+      seenData.data[4 * k + 3] = 255;
+    }
+    seenCtx.putImageData(seenData, 0, 0);
+  }
+
+  function mostrar(pred, anunciar) {
+    const guess = $("guess"), verdict = $("verdict");
+    overlay.replaceChildren();
+    if (!pred) {
+      guess.textContent = "?"; guess.classList.add("empty");
+      verdict.textContent = "Todavía no hay nada que adivinar.";
+      barras.forEach(b => { b.fill.style.width = "0"; b.p.textContent = "–"; b.li.classList.remove("top"); });
+      return;
+    }
+    const p = pred.probabilidades;
+    const orden = p.map((v, d) => d).sort((a, b) => p[b] - p[a]);
+    const [d1, d2] = orden;
+    guess.textContent = d1; guess.classList.remove("empty");
+    // el dígito grande está oculto a los lectores de pantalla, así que el texto lo nombra
+    let texto = `<span class="sr-only">La red dice ${d1}, </span>` + (Math.round(100 * p[d1]) >= 60
+      ? `con <strong>${seguridad(p[d1])}</strong> de seguridad`
+      : `pero duda: <strong>${pct(p[d1])}</strong>; su segunda opción es el ${d2} (${pct(p[d2])})`);
+    if (ejemplo) {
+      texto += `<br>Era un ${ejemplo.etiqueta}: ` +
+        (ejemplo.etiqueta === d1 ? `<span class="ok">acierta</span>` : `<strong>falla</strong>`);
+    }
+    verdict.innerHTML = texto;
+    barras.forEach((b, d) => {
+      b.fill.style.width = `${(100 * p[d]).toFixed(1)}%`;
+      b.p.textContent = pct(p[d]);
+      b.li.classList.toggle("top", d === d1);
+    });
+    if ($("show-branches").checked) pintarRamas(pred);
+    if (anunciar) {
+      $("announce").textContent = `La red dice ${d1}, con ${seguridad(p[d1])} de seguridad` +
+        (ejemplo ? `. Era un ${ejemplo.etiqueta}.` : ".");
+    }
+  }
+
+  function pintarRamas(pred) {
+    overlay.replaceChildren();
+    const K = M.neuronas, B = M.ramas;
+    const top = Array.from({ length: K }, (_, k) => k).sort((a, b) => pred.somas[b] - pred.somas[a]).slice(0, 3)
+      .filter(k => pred.somas[k] > 0);
+    let hmax = 0;
+    for (const k of top) for (let b = 0; b < B; b++) hmax = Math.max(hmax, pred.ramas[k * B + b]);
+    if (!hmax) return;
+    for (const k of top) {
+      for (let b = 0; b < B; b++) {
+        const kb = k * B + b, h = pred.ramas[kb];
+        if (h <= 0 || !M.mask[kb]) continue;
+        const r = document.createElementNS(NS, "rect");
+        r.setAttribute("x", M.esquinas[2 * kb + 1] + 0.1); r.setAttribute("y", M.esquinas[2 * kb] + 0.1);
+        r.setAttribute("width", 3.8); r.setAttribute("height", 3.8);
+        r.setAttribute("fill", `rgb(${RUST})`); r.setAttribute("fill-opacity", (0.08 + 0.32 * h / hmax).toFixed(3));
+        r.setAttribute("stroke", `rgb(${RUST})`); r.setAttribute("stroke-width", 0.12);
+        r.setAttribute("stroke-opacity", (0.35 + 0.65 * h / hmax).toFixed(3));
+        overlay.appendChild(r);
+      }
+    }
+  }
+  $("show-branches").addEventListener("change", ev => {
+    $("branches-note").hidden = !ev.target.checked;
+    overlay.replaceChildren();
+    if (ev.target.checked && ultimaPrediccion) pintarRamas(ultimaPrediccion);
+  });
+
+  actualizar(false);
+})();
+</script>
+</body>
+</html>
