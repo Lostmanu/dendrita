@@ -3,336 +3,750 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dendrita · la red que hace brotar sus neuronas</title>
+<title>Dendrita · demo interactiva</title>
+<meta name="description" content="Una red neuronal cuyas neuronas hacen brotar ramas donde se equivocan, entrenando junto a una red clásica de tamaño fijo con casi los mismos parámetros.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,400..700&family=Literata:ital,opsz,wght@0,7..72,400..650;1,7..72,400&display=swap">
 <style>
   :root {
-    --bg: #0b0f14; --panel: #111821; --line: #1e2936; --text: #e6edf3; --muted: #8b9bb0;
-    --c0: #ff7a59; --c1: #2fc4b2; --pos: #f5c451; --neg: #a78bfa; --sprout: #7ee787; --prune: #ff6b6b;
-    --mlp: #6e8fb5;
+    --bg: oklch(1 0 0);
+    --surface: oklch(0.972 0.004 40);
+    --rule: oklch(0.885 0.006 40);
+    --rule-strong: oklch(0.78 0.008 40);
+    --ink: oklch(0.22 0.012 40);
+    --ink-soft: oklch(0.33 0.012 40);
+    --muted: oklch(0.48 0.012 40);
+    --rust: oklch(0.53 0.155 40);       /* Dendrita y lo que acaba de brotar */
+    --rust-ink: oklch(0.45 0.14 40);    /* óxido legible como texto */
+    --graphite: oklch(0.36 0.06 250);   /* la red clásica: más oscura que el óxido, también para daltonismo */
+    --class-a: oklch(0.5 0.14 292);     /* clase A: violeta */
+    --class-b: oklch(0.76 0.135 78);    /* clase B: ámbar */
+    --class-a-dot: oklch(0.4 0.17 292); /* puntos de datos: más oscuros que su relleno */
+    --class-b-dot: oklch(0.6 0.14 62);
+    --sans: "Archivo", "Segoe UI", system-ui, sans-serif;
+    --serif: "Literata", Georgia, "Times New Roman", serif;
   }
-  * { box-sizing: border-box }
-  body { margin: 0; background: var(--bg); color: var(--text);
-         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  header { max-width: 1240px; margin: 28px auto 4px; padding: 0 20px; }
-  h1 { font-size: 30px; margin: 0; letter-spacing: -0.015em; font-weight: 700 }
-  h1 em { font-style: normal; color: var(--sprout) }
-  .sub { color: var(--muted); margin: 6px 0 0; max-width: 78ch }
-  main { max-width: 1240px; margin: 0 auto; padding: 16px 20px 28px; display: grid; gap: 16px;
-         grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr); }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 14px 12px; }
-  .card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted);
-             margin: 0 0 10px; font-weight: 600; display: flex; justify-content: space-between; gap: 8px }
-  .card h2 .tag { color: var(--text); text-transform: none; letter-spacing: 0; font-weight: 500 }
-  canvas.board { width: 100%; aspect-ratio: 1; display: block; border-radius: 8px; background: #0e141b }
-  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px }
-  .stat b { display: block; font-size: 21px; font-variant-numeric: tabular-nums; line-height: 1.2 }
-  .stat span { color: var(--muted); font-size: 12px }
-  .win b { color: var(--sprout) }
-  #net { width: 100%; height: auto; display: block }
-  .legend { display: flex; gap: 14px; color: var(--muted); font-size: 12px; flex-wrap: wrap; margin-top: 6px }
-  .sw { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: 3px }
-  .timeline { grid-column: 1 / -1 }
-  .controls { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; flex-wrap: wrap }
-  button { background: #1b2531; color: var(--text); border: 1px solid var(--line); border-radius: 8px;
-           padding: 6px 14px; font: inherit; cursor: pointer; min-width: 96px }
-  button:hover { border-color: #33465c }
-  select { background: #1b2531; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font: inherit }
-  input[type=range] { flex: 1; min-width: 180px; accent-color: var(--sprout) }
-  .epoch { font-variant-numeric: tabular-nums; color: var(--muted); min-width: 120px; text-align: right }
-  #chart { width: 100%; height: 170px; display: block; cursor: crosshair }
-  .explain { grid-column: 1 / -1; color: var(--muted); font-size: 14px; display: grid; gap: 16px;
-             grid-template-columns: repeat(3, minmax(0, 1fr)) }
-  .explain b { color: var(--text); display: block; margin-bottom: 2px }
-  @media (max-width: 960px) { main, .explain { grid-template-columns: minmax(0, 1fr) } }
+  *, *::before, *::after { box-sizing: border-box }
+  [hidden] { display: none !important }
+  html { -webkit-text-size-adjust: 100% }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 400 1.125rem/1.65 var(--serif); font-optical-sizing: auto;
+  }
+  a { color: var(--rust-ink); text-underline-offset: 0.18em; text-decoration-thickness: 1px }
+  a:hover { text-decoration-thickness: 2px }
+  :focus-visible { outline: 2px solid var(--rust); outline-offset: 3px; border-radius: 2px }
+
+  .column { width: min(41rem, 100% - 2.5rem); margin-inline: auto }
+  .wide { width: min(76rem, 100% - 2.5rem); margin-inline: auto }
+
+  /* ----------------------------------------------------------- cabecera */
+  header { padding-block: clamp(2.75rem, 7vw, 5rem) clamp(1.75rem, 3vw, 2.5rem) }
+  h1 {
+    font: 650 clamp(2.5rem, 1.7rem + 3.2vw, 3.75rem)/1 var(--sans);
+    letter-spacing: -0.028em; margin: 0 0 1rem; text-wrap: balance;
+  }
+  .dek {
+    font-size: clamp(1.2rem, 1.08rem + 0.45vw, 1.4rem); line-height: 1.5;
+    margin: 0 0 1.25rem; text-wrap: pretty; color: var(--ink-soft);
+  }
+  .meta {
+    display: flex; flex-wrap: wrap; gap: 0.3rem 1.1rem; margin: 0;
+    font: 450 0.875rem/1.4 var(--sans); color: var(--muted);
+  }
+
+  /* ----------------------------------------------------------- figura */
+  .plate {
+    background: var(--surface); border-block: 1px solid var(--rule);
+    padding-block: clamp(1.5rem, 3.2vw, 2.75rem) clamp(1.25rem, 2.5vw, 2rem);
+  }
+  figure { margin: 0 }
+  .stage {
+    display: grid; align-items: start;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr);
+    grid-template-areas: "d net m";
+    gap: clamp(1rem, 2.6vw, 2.5rem);
+  }
+  .panel-d { grid-area: d } .panel-net { grid-area: net } .panel-m { grid-area: m }
+  .panel-head {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem;
+    margin: 0 0 0.6rem; font: 620 0.98rem/1.25 var(--sans);
+  }
+  .panel-head small { font: 420 0.82rem/1.25 var(--sans); color: var(--muted); text-align: right }
+  .key { display: inline-block; width: 1.05rem; height: 3px; border-radius: 2px; vertical-align: 0.28em; margin-right: 0.5rem }
+  .key-d { background: var(--rust) } .key-m { background: var(--graphite) }
+  canvas.map { display: block; width: 100%; aspect-ratio: 1; background: var(--bg); box-shadow: 0 0 0 1px var(--rule-strong) }
+  #net { display: block; width: 100%; height: auto; overflow: visible }
+  /* --net-k compensa el escalado del SVG para que las etiquetas no bajen de ~11 px en pantalla */
+  #net .colname { font: 450 calc(11px * var(--net-k, 1)) var(--sans); fill: var(--muted); letter-spacing: 0.01em }
+  #net .var { font: italic 400 calc(13px * var(--net-k, 1)) var(--serif); fill: var(--ink-soft) }
+  #net .edges line { stroke: var(--ink); stroke-opacity: 0.075; stroke-width: 0.8 }
+  #net .soma { fill: var(--ink); stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; transition: fill 0.4s, stroke 0.4s }
+  #net .branch path, #net .branch circle { transition: fill 0.6s ease-out, opacity 0.3s }
+  #net .branch line { transition: stroke 0.6s ease-out }
+  #net .born { animation: sprout 0.7s cubic-bezier(0.22, 1, 0.36, 1) both }
+  #net .gone { opacity: 0; transition: opacity 0.25s }
+  @keyframes sprout { from { transform: scale(0.04); opacity: 0 } 40% { opacity: 1 } to { transform: scale(1) } }
+
+  .net-legend {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 0.35rem 1.15rem; margin: 0.5rem 0 0;
+    padding: 0; list-style: none; font: 420 0.8rem/1.35 var(--sans); color: var(--muted);
+  }
+  .net-legend svg { vertical-align: -0.2em; margin-right: 0.35rem }
+
+  /* lecturas */
+  .readout { margin: clamp(1.5rem, 3vw, 2.25rem) 0 0; overflow-x: auto }
+  .readout table { border-collapse: collapse; font: 420 0.95rem/1.3 var(--sans); font-variant-numeric: tabular-nums; min-width: 34rem }
+  .readout caption { caption-side: top; text-align: left; font: 450 0.85rem/1.3 var(--sans); color: var(--muted); padding-bottom: 0.45rem }
+  .readout th, .readout td { padding: 0.5rem 1.4rem 0.5rem 0; text-align: left; border-bottom: 1px solid var(--rule); white-space: nowrap }
+  .readout thead th { font-weight: 450; color: var(--muted); font-size: 0.82rem; border-bottom-color: var(--rule-strong) }
+  .readout tbody th { font-weight: 620 }
+  .readout td.num { text-align: right; padding-right: 2rem }
+  .readout td.lead { color: var(--ink); font-weight: 620 }
+
+  /* línea de tiempo */
+  .timeline { margin-top: clamp(1.25rem, 2.5vw, 1.75rem) }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.25rem; margin-bottom: 0.75rem }
+  .play {
+    display: inline-flex; align-items: center; gap: 0.55rem; min-width: 8.6rem; justify-content: center;
+    padding: 0.55rem 1rem 0.55rem 0.85rem; border: 0; border-radius: 6px; cursor: pointer;
+    background: var(--rust); color: oklch(1 0 0); font: 600 0.95rem/1 var(--sans);
+    transition: background-color 0.15s;
+  }
+  .play:hover { background: var(--rust-ink) }
+  .play svg { flex: none }
+  .speed { display: inline-flex; align-items: center; gap: 0.6rem; font: 450 0.85rem/1 var(--sans); color: var(--muted) }
+  .speed-buttons { display: inline-flex }
+  .speed button {
+    font: 500 0.85rem/1 var(--sans); font-variant-numeric: tabular-nums; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--rule-strong); padding: 0.45rem 0.6rem; cursor: pointer; margin-left: -1px;
+  }
+  .speed button:first-child { border-radius: 5px 0 0 5px; margin-left: 0 }
+  .speed button:last-child { border-radius: 0 5px 5px 0 }
+  .speed button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--bg); position: relative }
+  .epoch { margin-left: auto; font: 450 0.95rem/1 var(--sans); font-variant-numeric: tabular-nums; color: var(--muted) }
+  .epoch strong { color: var(--ink); font-weight: 620 }
+  .scrubber { position: relative; cursor: ew-resize; touch-action: pan-y; border-radius: 3px }
+  #chart { display: block; width: 100%; height: 196px }
+  .chart-legend {
+    display: flex; flex-wrap: wrap; gap: 0.35rem 1.2rem; margin: 0.55rem 0 0; padding: 0; list-style: none;
+    font: 420 0.8rem/1.35 var(--sans); color: var(--muted);
+  }
+  .chart-legend svg { vertical-align: -0.15em; margin-right: 0.35rem }
+
+  figcaption {
+    margin-top: clamp(1.25rem, 2.5vw, 1.75rem); max-width: 36em;
+    font: 400 0.95rem/1.6 var(--serif); color: var(--ink-soft); text-wrap: pretty;
+  }
+  figcaption b { font: 620 0.92rem var(--sans); color: var(--ink) }
+
+  /* ----------------------------------------------------------- texto */
+  article { padding-block: clamp(2.25rem, 5vw, 3.5rem) clamp(3rem, 7vw, 5rem) }
+  article h2 { font: 640 clamp(1.3rem, 1.15rem + 0.5vw, 1.55rem)/1.2 var(--sans); letter-spacing: -0.012em; margin: 2.4rem 0 0.6rem; text-wrap: balance }
+  article h2:first-child { margin-top: 0 }
+  article p { margin: 0 0 1rem; text-wrap: pretty }
+  .caveat { margin-top: 2.75rem; padding-top: 1.6rem; border-top: 1px solid var(--rule) }
+  footer { border-top: 1px solid var(--rule); padding-block: 1.25rem 2rem; font: 420 0.85rem/1.5 var(--sans); color: var(--muted) }
+  footer code { font-size: 0.95em }
+
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+  .missing { padding: 1rem 1.25rem; border: 1px solid var(--rule-strong); background: var(--bg); font: 450 0.95rem/1.5 var(--sans) }
+
+  @media (max-width: 880px) {
+    .stage { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "d m" "net net" }
+    .panel-net { max-width: 32rem; width: 100%; justify-self: center }
+    .epoch { margin-left: 0; width: 100% }
+  }
+  @media (max-width: 640px) {
+    .readout table { min-width: 0; width: 100%; font-size: 0.88rem }
+    .readout th, .readout td { padding-right: 0.7rem; white-space: normal; vertical-align: top }
+    .readout td.num { padding-right: 0.9rem; white-space: nowrap }
+    .readout thead th { font-size: 0.78rem }
+    .readout tbody th { white-space: nowrap }
+    .readout .key { width: 0.7rem; margin-right: 0.35rem }
+  }
+  @media (max-width: 520px) {
+    .panel-head { flex-direction: column; gap: 0.15rem }
+    .panel-head small { text-align: left }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #net .born { animation: none }
+    * { transition: none !important }
+  }
+  @media (forced-colors: active) {
+    .speed button[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; border-color: Highlight; color: HighlightText }
+    .key { forced-color-adjust: none }
+  }
 </style>
 </head>
 <body>
-<header>
-  <h1>Dendrita: neuronas a las que les <em>brotan ramas</em> donde se equivocan</h1>
-  <p class="sub">Dos redes aprenden a separar dos espirales entrelazadas. La de la izquierda empieza con neuronas
-    simples (una rama cada una) y hace crecer dendritas solo donde el error lo pide. La de la derecha es una red
-    clásica con el <strong>mismo número de parámetros</strong> desde el principio.</p>
+<header class="column">
+  <h1>Dendrita</h1>
+  <p class="dek">Una red neuronal cuyas neuronas hacen brotar ramas allí donde se equivocan. Aquí aprende a separar dos
+    espirales entrelazadas al lado de una red clásica de tamaño fijo, con casi los mismos parámetros que Dendrita al
+    terminar<span id="dek-params"></span>.</p>
+  <p class="meta">
+    <span id="meta-run">Espirales de 3 vueltas</span>
+    <span>Escrita desde cero en Python y NumPy</span>
+    <a href="https://github.com/Lostmanu/dendrita">Código y resultados en GitHub</a>
+  </p>
 </header>
 
 <main>
-  <section class="card">
-    <h2>Dendrita <span class="tag" id="d-tag"></span></h2>
-    <canvas class="board" id="board-d" aria-label="Frontera de decisión de Dendrita"></canvas>
-    <div class="stats">
-      <div class="stat" id="d-acc-box"><b id="d-acc">–</b><span>acierto (test)</span></div>
-      <div class="stat"><b id="d-params">–</b><span>parámetros</span></div>
-      <div class="stat"><b id="d-branches">–</b><span>ramas vivas</span></div>
+<section class="plate" aria-label="Figura interactiva">
+  <figure class="wide" id="figure">
+    <p class="missing" id="missing" hidden>Faltan los datos de la demo. Genéralos con <code>python demo/make_demo.py</code>
+      y vuelve a abrir esta página.</p>
+    <div class="stage">
+      <div class="panel-d">
+        <p class="panel-head"><span><i class="key key-d"></i>Dendrita</span><small>empieza con una rama por neurona</small></p>
+        <canvas class="map" id="map-d" role="img" aria-label="Frontera de decisión de Dendrita"></canvas>
+      </div>
+      <div class="panel-net">
+        <p class="panel-head"><span>Estructura de Dendrita</span><small id="net-count"></small></p>
+        <svg id="net" viewBox="0 0 480 380" role="img" aria-labelledby="net-title">
+          <title id="net-title">Diagrama de la red: cada neurona dibuja sus ramas dendríticas</title>
+        </svg>
+        <ul class="net-legend">
+          <li><svg width="22" height="10" aria-hidden="true"><path d="M21 3.4 L4 4.5 L4 5.5 L21 6.6 Z" fill="var(--ink)"/><circle cx="3" cy="5" r="2" fill="var(--ink)"/></svg>rama excitadora</li>
+          <li><svg width="22" height="10" aria-hidden="true"><path d="M21 3.4 L4 4.5 L4 5.5 L21 6.6 Z" fill="var(--ink)"/><line x1="2.5" y1="1" x2="2.5" y2="9" stroke="var(--ink)" stroke-width="1.6"/></svg>rama inhibidora</li>
+          <li><svg width="24" height="10" aria-hidden="true"><path d="M23 3.4 L6 4.5 L6 5.5 L23 6.6 Z" fill="var(--rust)"/><circle cx="5" cy="5" r="2" fill="var(--rust)"/><circle cx="5" cy="5" r="4" fill="none" stroke="var(--rust)" stroke-width="1"/></svg>recién brotada (con anillo)</li>
+          <li>grosor y largo: cuánto pesa la rama</li>
+        </ul>
+      </div>
+      <div class="panel-m">
+        <p class="panel-head"><span><i class="key key-m"></i>Red clásica</span><small id="m-desc">tamaño fijo</small></p>
+        <canvas class="map" id="map-m" role="img" aria-label="Frontera de decisión de la red clásica"></canvas>
+      </div>
     </div>
-  </section>
 
-  <section class="card">
-    <h2>Estructura de Dendrita <span class="tag" id="ev-count"></span></h2>
-    <svg id="net" viewBox="0 0 560 430" role="img" aria-label="Diagrama de la red dendrítica"></svg>
-    <div class="legend">
-      <span><i class="sw" style="background:var(--pos)"></i>rama excitadora</span>
-      <span><i class="sw" style="background:var(--neg)"></i>rama inhibidora</span>
-      <span><i class="sw" style="background:var(--sprout)"></i>rama recién brotada</span>
-      <span>grosor = cuánto pesa la rama</span>
+    <div class="readout">
+      <table>
+        <caption id="readout-caption">Valores en la época mostrada</caption>
+        <thead><tr><th scope="col">Red</th><th scope="col">Acierto en test</th><th scope="col">Parámetros</th><th scope="col">Estructura</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><i class="key key-d"></i>Dendrita</th><td class="num lead" id="d-acc">–</td><td class="num" id="d-params">–</td><td id="d-struct">–</td></tr>
+          <tr><th scope="row"><i class="key key-m"></i>Red clásica</th><td class="num lead" id="m-acc">–</td><td class="num" id="m-params">–</td><td id="m-struct">–</td></tr>
+        </tbody>
+      </table>
     </div>
-  </section>
 
-  <section class="card">
-    <h2>Red clásica (MLP) <span class="tag" id="m-tag"></span></h2>
-    <canvas class="board" id="board-m" aria-label="Frontera de decisión del MLP"></canvas>
-    <div class="stats">
-      <div class="stat" id="m-acc-box"><b id="m-acc">–</b><span>acierto (test)</span></div>
-      <div class="stat"><b id="m-params">–</b><span>parámetros</span></div>
-      <div class="stat"><b id="m-neurons">–</b><span>neuronas ocultas</span></div>
+    <div class="timeline">
+      <div class="controls">
+        <button class="play" id="play" type="button" aria-label="Reproducir el entrenamiento">
+          <svg id="play-icon" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.5 L12 7 L3 12.5 Z" fill="currentColor"/></svg>
+          <span id="play-label">Reproducir</span>
+        </button>
+        <div class="speed" role="group" aria-labelledby="speed-label">
+          <span id="speed-label">Velocidad</span>
+          <span class="speed-buttons">
+            <button type="button" data-speed="0.5" aria-pressed="false">0,5×</button>
+            <button type="button" data-speed="1" aria-pressed="true">1×</button>
+            <button type="button" data-speed="2" aria-pressed="false">2×</button>
+            <button type="button" data-speed="4" aria-pressed="false">4×</button>
+          </span>
+        </div>
+        <p class="epoch" id="epoch" aria-live="off">Época <strong>1</strong></p>
+      </div>
+      <div class="scrubber" id="scrubber" role="slider" tabindex="0" aria-label="Época del entrenamiento"
+           aria-valuemin="1" aria-valuemax="1" aria-valuenow="1" aria-describedby="chart-summary">
+        <canvas id="chart" aria-hidden="true"></canvas>
+      </div>
+      <p id="chart-summary" class="sr-only"></p>
+      <ul class="chart-legend">
+        <li><svg width="22" height="8" aria-hidden="true"><line x1="0" y1="4" x2="22" y2="4" stroke="var(--rust)" stroke-width="2"/></svg>pérdida de Dendrita</li>
+        <li><svg width="22" height="8" aria-hidden="true"><line x1="0" y1="4" x2="22" y2="4" stroke="var(--graphite)" stroke-width="2" stroke-dasharray="6 3"/></svg>pérdida de la red clásica</li>
+        <li><svg width="26" height="8" aria-hidden="true"><g fill="var(--rust)"><circle cx="2" cy="4" r="1.1"/><circle cx="5.6" cy="4" r="1.1"/><circle cx="9.2" cy="4" r="1.1"/></g><g fill="var(--graphite)"><circle cx="16.8" cy="4" r="1.1"/><circle cx="20.4" cy="4" r="1.1"/><circle cx="24" cy="4" r="1.1"/></g></svg>parámetros activos (cifra a la derecha)</li>
+        <li><svg width="10" height="9" aria-hidden="true"><path d="M5 1 L9 8 L1 8 Z" fill="var(--rust)"/></svg>brote</li>
+        <li id="legend-prune"><svg width="10" height="9" aria-hidden="true"><path d="M5 8 L9 1 L1 1 Z" fill="var(--ink)"/></svg>poda</li>
+      </ul>
     </div>
-  </section>
 
-  <section class="card timeline">
-    <div class="controls">
-      <button id="play">▶ Reproducir</button>
-      <select id="speed" aria-label="Velocidad">
-        <option value="0.5">0,5×</option><option value="1" selected>1×</option>
-        <option value="2">2×</option><option value="4">4×</option>
-      </select>
-      <input type="range" id="scrub" min="0" value="0" aria-label="Época">
-      <span class="epoch" id="epoch">época 0</span>
-    </div>
-    <canvas id="chart" aria-label="Pérdida durante el entrenamiento"></canvas>
-    <div class="legend">
-      <span><i class="sw" style="background:var(--sprout)"></i>pérdida Dendrita</span>
-      <span><i class="sw" style="background:var(--mlp)"></i>pérdida MLP</span>
-      <span><i class="sw" style="background:var(--pos)"></i>parámetros activos (discontinua)</span>
-      <span>▲ brote &nbsp; ▼ poda</span>
-      <span>(escala logarítmica; haz clic o arrastra para moverte en el tiempo)</span>
-    </div>
-  </section>
+    <figcaption>
+      <b>Figura 1.</b> En los mapas, el color indica qué clase predice cada red en cada punto del plano, más intenso
+      cuanto más segura está; la línea marca dónde cambia de opinión. Los puntos son una muestra de los datos de
+      entrenamiento. En el diagrama, cada neurona dibuja sus ramas. Abajo, la pérdida de entrenamiento (entropía
+      cruzada) en escala logarítmica. Arrastra sobre la gráfica, o usa las flechas del teclado sobre ella, para ver
+      cualquier momento del entrenamiento.
+    </figcaption>
+  </figure>
+</section>
 
-  <section class="explain">
-    <div><b>Neuronas con ramas</b>Cada neurona dendrítica tiene ramas que procesan la entrada por separado
-      (como las dendritas reales) y un soma que las combina. Una sola neurona así ya funciona como una pequeña red de
-      dos capas.</div>
-    <div><b>Crecer donde duele</b>Cuando el entrenamiento se estanca, el «jardinero» mide en qué neuronas una rama
-      nueva bajaría más el error y la hace brotar con peso cero, así que crecer nunca estropea lo aprendido.</div>
-    <div><b>Podar lo que sobra</b>Las ramas que apenas aportan se eliminan y su efecto medio pasa al sesgo de la
-      neurona. La red acaba con la forma que el problema necesita, no con la que alguien adivinó.</div>
+<article class="column">
+  <h2>Neuronas con ramas</h2>
+  <p>Una neurona artificial clásica suma sus entradas y aplica una función. Las neuronas reales reciben las señales en
+    dendritas que las procesan por separado antes de que lleguen al cuerpo de la célula. En Dendrita cada neurona
+    tiene ramas propias, y una sola neurona ya se comporta como una pequeña red de dos capas.</p>
+
+  <h2>Crecer donde hace falta</h2>
+  <p>Todas las neuronas empiezan con una sola rama. Cuando la pérdida de entrenamiento deja de bajar, un «jardinero» calcula en qué
+    neuronas una rama nueva reduciría más el error y la hace brotar con peso cero. Justo después del brote, la red
+    calcula exactamente lo mismo que antes, así que crecer no estropea lo aprendido; el entrenamiento decide después
+    cuánto debe pesar la rama.</p>
+
+  <h2>Podar lo que sobra</h2>
+  <p>Las ramas que apenas influyen se eliminan, y su efecto medio pasa al sesgo de la neurona para que la salida casi
+    no cambie. <span id="prune-note"></span></p>
+
+  <section class="caveat" aria-labelledby="caveat-title">
+    <h2 id="caveat-title">Lo que esta figura no demuestra</h2>
+    <p>Que Dendrita sea mejor. <span id="caveat-run">La red clásica de la derecha tiene casi los mismos
+      parámetros.</span> En cuatro tareas de dos dimensiones con cinco
+      semillas, una red clásica del mismo tamaño acierta igual o más (Dendrita solo gana 2 de 20 ejecuciones). En
+      MNIST, con ramas que ven parches de 4×4 píxeles, Dendrita sí supera a una red clásica densa (95,0 % frente a
+      90,8 %), pero una red clásica dispersa con el mismo tipo de parche le gana en las 12 comparaciones semilla a
+      semilla. Los números completos están en el
+      <a href="https://github.com/Lostmanu/dendrita#resultados">README del repositorio</a>.</p>
   </section>
+</article>
 </main>
+
+<footer>
+  <div class="column">Datos generados con <code>python demo/make_demo.py</code>. Las dos redes se entrenan con Adam
+    durante <span id="foot-epochs">3000</span> épocas sobre los mismos datos.</div>
+</footer>
 
 <script src="data.js"></script>
 <script>
 (() => {
+  "use strict";
   const D = window.DENDRITA_DATA;
-  if (!D) { document.body.insertAdjacentHTML("beforeend",
-      "<p style='padding:20px'>Falta data.js. Genera la demo con <code>python demo/make_demo.py</code>.</p>"); return; }
-
-  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-  const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-  const C0 = hex(css("--c0")), C1 = hex(css("--c1")), BG = hex("#0e141b");
-  const snapsD = D.dendrita.snaps, snapsM = D.mlp.snaps, N = snapsD.length;
   const $ = id => document.getElementById(id);
-  const fmtPct = v => (100 * v).toFixed(1).replace(".", ",") + " %";
+  if (!D) { for (const n of $("figure").children) n.hidden = n.id !== "missing"; return; }
 
-  // ---------------------------------------------------------------- fronteras de decisión
+  const root = getComputedStyle(document.documentElement);
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // ------------------------------------------------------------ color: OKLCH → sRGB
+  function oklch(name) {
+    const m = root.getPropertyValue(name).match(/oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)/);
+    const L = +m[1], C = +m[2], h = +m[3] * Math.PI / 180;
+    const a = C * Math.cos(h), b = C * Math.sin(h);
+    const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+    const mm = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+    const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+    const lin = [4.0767416621 * l - 3.3077115913 * mm + 0.2309699292 * s,
+                 -1.2684380046 * l + 2.6097574011 * mm - 0.3413193965 * s,
+                 -0.0041960863 * l - 0.7034186147 * mm + 1.707614701 * s];
+    return lin.map(x => {
+      x = Math.min(1, Math.max(0, x));
+      return Math.round(255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * Math.pow(x, 1 / 2.4) - 0.055));
+    });
+  }
+  const rgb = c => `rgb(${c[0]},${c[1]},${c[2]})`;
+  const C = {
+    bg: oklch("--bg"), ink: oklch("--ink"), muted: oklch("--muted"), rule: oklch("--rule"),
+    rust: oklch("--rust"), graphite: oklch("--graphite"), a: oklch("--class-a"), b: oklch("--class-b"),
+    aDot: oklch("--class-a-dot"), bDot: oklch("--class-b-dot"),
+  };
+
+  // ------------------------------------------------------------ formato
+  const pct = v => (100 * v).toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " %";
+  const int = v => v.toLocaleString("es-ES");
+  const dec = d => d >= 0 ? int(10 ** d) : (10 ** d).toLocaleString("es-ES", { maximumFractionDigits: -d });
+
+  const snapsD = D.dendrita.snaps, snapsM = D.mlp.snaps, N = snapsD.length;
+  const events = D.dendrita.events;
+  const nSprouts = events.filter(e => e.kind === "sprout").length;
+  const nPrunes = events.filter(e => e.kind === "prune").length;
+  $("m-desc").textContent = `${D.mlp.width} + ${D.mlp.width} neuronas, tamaño fijo`;
+  $("foot-epochs").textContent = int(D.epochs);
+  $("prune-note").textContent = nPrunes === 0
+    ? `En esta ejecución ninguna rama llegó a podarse; hubo ${nSprouts} brotes.`
+    : `En esta ejecución hubo ${nSprouts} brotes y ${nPrunes} podas.`;
+  $("legend-prune").hidden = nPrunes === 0;
+
+  // Frases que dependen de los datos: así siguen siendo ciertas si se regenera la demo.
+  const finalD = snapsD[snapsD.length - 1], finalM = snapsM[snapsM.length - 1];
+  $("dek-params").textContent = ` (${int(finalM.params)} frente a ${int(finalD.params)})`;
+  const delante = snapsD.filter((s, i) => i < snapsM.length && s.test > snapsM[i].test).length;
+  const final = finalM.test >= finalD.test
+    ? "termina acertando igual o más"
+    : `termina por detrás (${pct(finalM.test)} frente a ${pct(finalD.test)})`;
+  $("caveat-run").textContent = delante > 0
+    ? `Durante el entrenamiento Dendrita va por delante a ratos, pero la red clásica de la derecha, con casi los mismos parámetros, ${final}.`
+    : `La red clásica de la derecha, con casi los mismos parámetros, ${final}.`;
+  {
+    const sig = v => v.toLocaleString("es-ES", { maximumSignificantDigits: 2 });
+    const brotes = [...new Set(events.filter(e => e.kind === "sprout").map(e => int(e.epoch + 1)))];
+    $("chart-summary").textContent =
+      `Gráfica de la pérdida de entrenamiento en escala logarítmica durante ${int(D.epochs)} épocas. ` +
+      `Dendrita pasa de ${sig(D.dendrita.loss[0])} a ${sig(D.dendrita.loss.at(-1))}; ` +
+      `la red clásica, de ${sig(D.mlp.loss[0])} a ${sig(D.mlp.loss.at(-1))}. ` +
+      (brotes.length ? `Hay brotes en las épocas ${brotes.join(", ")}. ` : "") +
+      (nPrunes ? `Hay ${nPrunes} podas.` : "No hay podas.");
+  }
+
+  // ------------------------------------------------------------ mapas de decisión
+  const G = D.grid, E = D.extent;
   const decoded = new Map();
   function bytesOf(b64) {
-    if (!decoded.has(b64)) {
-      const s = atob(b64), a = new Uint8Array(s.length);
+    let a = decoded.get(b64);
+    if (!a) {
+      const s = atob(b64); a = new Uint8Array(s.length);
       for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
       decoded.set(b64, a);
     }
-    return decoded.get(b64);
+    return a;
   }
   const off = document.createElement("canvas");
-  off.width = off.height = D.grid;
+  off.width = off.height = G;
   const offCtx = off.getContext("2d");
+  const img = offCtx.createImageData(G, G);
 
-  function drawBoard(canvas, b64) {
-    const dpr = window.devicePixelRatio || 1, W = Math.round(canvas.clientWidth * dpr);
-    if (canvas.width !== W) { canvas.width = W; canvas.height = W; }
-    const ctx = canvas.getContext("2d");
-    const p = bytesOf(b64), img = offCtx.createImageData(D.grid, D.grid);
-    for (let i = 0; i < p.length; i++) {
-      const v = p[i] / 255, conf = Math.abs(v - 0.5) * 2, k = 0.18 + 0.5 * conf;
-      for (let c = 0; c < 3; c++) {
-        const col = C0[c] * (1 - v) + C1[c] * v;
-        img.data[4 * i + c] = BG[c] + (col - BG[c]) * k;
+  function contour(ctx, p, s) {
+    const T = 127.5;
+    const seg = (a, b) => { ctx.moveTo(a[0] * s, a[1] * s); ctx.lineTo(b[0] * s, b[1] * s); };
+    for (let r = 0; r < G - 1; r++) {
+      for (let c = 0; c < G - 1; c++) {
+        const tl = p[r * G + c], tr = p[r * G + c + 1], br = p[(r + 1) * G + c + 1], bl = p[(r + 1) * G + c];
+        const k = (tl > T ? 8 : 0) | (tr > T ? 4 : 0) | (br > T ? 2 : 0) | (bl > T ? 1 : 0);
+        if (k === 0 || k === 15) continue;
+        const top = [c + (T - tl) / (tr - tl), r], right = [c + 1, r + (T - tr) / (br - tr)];
+        const bottom = [c + (T - bl) / (br - bl), r + 1], left = [c, r + (T - tl) / (bl - tl)];
+        switch (k) {
+          case 1: case 14: seg(left, bottom); break;
+          case 2: case 13: seg(bottom, right); break;
+          case 3: case 12: seg(left, right); break;
+          case 4: case 11: seg(top, right); break;
+          case 6: case 9: seg(top, bottom); break;
+          case 7: case 8: seg(left, top); break;
+          case 5: seg(left, top); seg(bottom, right); break;
+          case 10: seg(left, bottom); seg(top, right); break;
+        }
       }
-      img.data[4 * i + 3] = 255;
+    }
+  }
+
+  function drawMap(canvas, b64) {
+    const dpr = window.devicePixelRatio || 1, W = Math.round(canvas.clientWidth * dpr);
+    if (!W) return;
+    if (canvas.width !== W) { canvas.width = W; canvas.height = W; }
+    const ctx = canvas.getContext("2d"), p = bytesOf(b64), px = img.data;
+    for (let i = 0; i < p.length; i++) {
+      const v = p[i] / 255, conf = Math.abs(v - 0.5) * 2, col = v < 0.5 ? C.a : C.b;
+      const k = 0.04 + 0.22 * Math.pow(conf, 0.9);
+      px[4 * i] = C.bg[0] + (col[0] - C.bg[0]) * k;
+      px[4 * i + 1] = C.bg[1] + (col[1] - C.bg[1]) * k;
+      px[4 * i + 2] = C.bg[2] + (col[2] - C.bg[2]) * k;
+      px[4 * i + 3] = 255;
     }
     offCtx.putImageData(img, 0, 0);
+    const s = W / (G - 1);   // la celda c del mapa está en x = c·s, igual que los datos
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(off, 0, 0, W, W);
-    const E = D.extent, r = 2.3 * dpr;
+    ctx.drawImage(off, -0.5 * s, -0.5 * s, G * s, G * s);
+    ctx.beginPath();
+    contour(ctx, p, s);
+    ctx.strokeStyle = rgb(C.ink); ctx.lineWidth = 1.4 * dpr; ctx.lineJoin = "round"; ctx.stroke();
+    const r = Math.max(1.6, W / 190);
     for (const [x, y, c] of D.points) {
-      const px = (x + E) / (2 * E) * W, py = (E - y) / (2 * E) * W;
-      ctx.beginPath(); ctx.arc(px, py, r, 0, 2 * Math.PI);
-      ctx.fillStyle = c ? css("--c1") : css("--c0"); ctx.fill();
-      ctx.lineWidth = 0.8 * dpr; ctx.strokeStyle = "rgba(11,15,20,.85)"; ctx.stroke();
+      ctx.beginPath();
+      ctx.arc((x + E) / (2 * E) * W, (E - y) / (2 * E) * W, r, 0, 2 * Math.PI);
+      ctx.fillStyle = rgb(c ? C.bDot : C.aDot); ctx.fill();
+      ctx.lineWidth = 0.8 * dpr; ctx.strokeStyle = "rgba(255,255,255,0.9)"; ctx.stroke();
     }
   }
 
-  // ---------------------------------------------------------------- diagrama de la red
-  const SVG = "http://www.w3.org/2000/svg", svg = $("net");
-  const el = (tag, attrs, parent = svg) => {
-    const e = document.createElementNS(SVG, tag);
+  // ------------------------------------------------------------ diagrama de la red
+  const NS = "http://www.w3.org/2000/svg", svg = $("net");
+  const el = (tag, attrs, parent) => {
+    const e = document.createElementNS(NS, tag);
     for (const k in attrs) e.setAttribute(k, attrs[k]);
-    parent.appendChild(e); return e;
+    (parent || svg).appendChild(e);
+    return e;
   };
-  const cols = [50, 215, 375, 515], H = 430;
-  const ys = n => Array.from({ length: n }, (_, i) => 34 + i * (H - 68) / Math.max(n - 1, 1));
-  const nIn = 2, hidden = D.dendrita.hidden, nOut = 2;
-  const layout = [ys(nIn).map(y => y * 0.6 + H * 0.2), ...hidden.map(ys), ys(nOut).map(y => y * 0.5 + H * 0.25)];
+  const hidden = D.dendrita.hidden, H = 380;
+  const cols = [36, 200, 344, 450];
+  const spread = (n, top, bottom) => Array.from({ length: n }, (_, i) => n === 1 ? (top + bottom) / 2 : top + i * (bottom - top) / (n - 1));
+  const layout = [spread(2, 150, 230), ...hidden.map(n => spread(n, 30, 330)), spread(2, 160, 220)];
 
-  const defs = el("defs", {});
-  const glow = el("filter", { id: "glow", x: "-50%", y: "-50%", width: "200%", height: "200%" }, defs);
-  el("feGaussianBlur", { stdDeviation: "2.2", result: "b" }, glow);
-  const merge = el("feMerge", {}, glow);
-  el("feMergeNode", { in: "b" }, merge); el("feMergeNode", { in: "SourceGraphic" }, merge);
-
-  const gEdges = el("g", { opacity: 0.09 });
-  for (let l = 0; l < layout.length - 1; l++)
-    for (const y0 of layout[l]) for (const y1 of layout[l + 1])
-      el("line", { x1: cols[l] + 8, y1: y0, x2: cols[l + 1] - 8, y2: y1, stroke: "#9fb3c8", "stroke-width": 0.7 }, gEdges);
-  const gDend = el("g", {});
+  const gEdges = el("g", { class: "edges" });
+  layout.slice(0, -1).forEach((ys, l) => ys.forEach(y0 => layout[l + 1].forEach(y1 =>
+    el("line", { x1: cols[l] + 6, y1: y0, x2: cols[l + 1] - 4, y2: y1 }, gEdges))));
+  const gBranches = el("g", {});
   const gNodes = el("g", {});
   layout[0].forEach((y, i) => {
-    el("circle", { cx: cols[0], cy: y, r: 9, fill: "#1b2531", stroke: "#4a5d73" }, gNodes);
-    el("text", { x: cols[0] - 18, y: y + 4, fill: css("--muted"), "font-size": 12, "text-anchor": "end" }, gNodes)
-      .textContent = i ? "y" : "x";
+    el("circle", { cx: cols[0], cy: y, r: 5.5, fill: rgb(C.bg), stroke: rgb(C.ink), "stroke-width": 1.4 }, gNodes);
+    el("text", { x: cols[0] - 13, y: y + 4, class: "var", "text-anchor": "end" }, gNodes).textContent = i ? "y" : "x";
   });
-  layout[3].forEach((y, i) => el("circle", { cx: cols[3], cy: y, r: 9, fill: i ? css("--c1") : css("--c0"), opacity: 0.9 }, gNodes));
-  const somas = hidden.map((n, l) => layout[l + 1].map(y =>
-    el("circle", { cx: cols[l + 1], cy: y, r: 7.5, fill: "#0f151d", stroke: "#cdd9e5", "stroke-width": 1.4 }, gNodes)));
+  layout[3].forEach((y, i) => el("circle", { cx: cols[3], cy: y, r: 6.5, fill: rgb(i ? C.bDot : C.aDot) }, gNodes));
+  const names = ["entradas", "capa 1", "capa 2", "salidas"];
+  names.forEach((t, i) => el("text", { x: cols[i], y: H - 4, class: "colname", "text-anchor": "middle" }, gNodes).textContent = t);
+  const somas = hidden.map((n, l) => layout[l + 1].map(() => el("path", { class: "soma" }, gNodes)));
 
-  function drawNet(snap) {
-    gDend.replaceChildren();
-    const ep = snap.epoch;
-    snap.net.forEach((layer, l) => layer.forEach((branches, j) => {
-      const x0 = cols[l + 1], y0 = layout[l + 1][j], n = branches.length;
-      const spread = Math.min(1.25, 0.32 * (n - 1));
-      branches.forEach(([slot, g, birth], k) => {
-        const a = Math.PI + (n === 1 ? 0 : -spread / 2 + spread * k / (n - 1));
-        const mag = Math.tanh(Math.abs(g) / 1.4), len = 11 + 46 * mag;
-        const tx = x0 + Math.cos(a) * len, ty = y0 + Math.sin(a) * len;
-        const mx = x0 + Math.cos(a) * len * 0.55 + Math.sin(a) * 5, my = y0 + Math.sin(a) * len * 0.55;
-        const young = birth > 0 && ep - birth < 160;
-        const color = young ? css("--sprout") : g >= 0 ? css("--pos") : css("--neg");
-        const attrs = { d: `M${x0},${y0} Q${mx},${my} ${tx},${ty}`, fill: "none", stroke: color,
-                        "stroke-width": 0.9 + 3.2 * mag, "stroke-linecap": "round", opacity: young ? 1 : 0.85 };
-        if (young) attrs.filter = "url(#glow)";
-        el("path", attrs, gDend);
-        el("circle", { cx: tx, cy: ty, r: 1.3 + 1.2 * mag, fill: color }, gDend);
-      });
-      somas[l][j].setAttribute("r", 6.5 + Math.min(n, 8) * 0.55);
-    }));
+  function somaPath(x, y, r) {   // soma de neurona piramidal: triángulo con el vértice hacia arriba
+    return `M${x},${y - r} L${x + 0.82 * r},${y + 0.6 * r} L${x - 0.82 * r},${y + 0.6 * r} Z`;
   }
 
-  // ---------------------------------------------------------------- curva de pérdida
-  const chart = $("chart"), events = D.dendrita.events;
+  function branchPath(x0, y0, x2, y2, bend, w0, w1) {   // trazo de tinta que se afina hacia la punta
+    const dx = x2 - x0, dy = y2 - y0, len = Math.hypot(dx, dy) || 1;
+    const x1 = x0 + dx * 0.5 - dy / len * bend, y1 = y0 + dy * 0.5 + dx / len * bend;
+    const L = [], R = [], S = 12;
+    for (let i = 0; i <= S; i++) {
+      const t = i / S, u = 1 - t;
+      const px = u * u * x0 + 2 * u * t * x1 + t * t * x2, py = u * u * y0 + 2 * u * t * y1 + t * t * y2;
+      let tx = 2 * u * (x1 - x0) + 2 * t * (x2 - x1), ty = 2 * u * (y1 - y0) + 2 * t * (y2 - y1);
+      const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
+      const w = (w0 * u + w1 * t) / 2;
+      L.push(`${(px - ty * w).toFixed(2)},${(py + tx * w).toFixed(2)}`);
+      R.push(`${(px + ty * w).toFixed(2)},${(py - tx * w).toFixed(2)}`);
+    }
+    return `M${L.join(" L")} L${R.reverse().join(" L")} Z`;
+  }
+
+  const branchEls = new Map();
+  function drawNet(snap) {
+    const ep = snap.epoch, seen = new Set();
+    snap.net.forEach((layer, l) => layer.forEach((branches, j) => {
+      const x0 = cols[l + 1], y0 = layout[l + 1][j], n = branches.length;
+      const fan = Math.min(1.35, 0.36 * (n - 1));
+      const r = 5.2 + Math.min(n, 8) * 0.55;
+      somas[l][j].setAttribute("d", somaPath(x0, y0, r));
+      branches.forEach(([slot, g, birth], k) => {
+        const key = `${l}-${j}-${slot}-${birth}`;
+        seen.add(key);
+        const ang = Math.PI + (n === 1 ? 0 : -fan / 2 + fan * k / (n - 1));
+        const mag = Math.tanh(Math.abs(g) / 1.4), len = 13 + 46 * mag;
+        const sx = x0 - 0.35 * r, tx = sx + Math.cos(ang) * len, ty = y0 + Math.sin(ang) * len;
+        const young = birth > 0 && ep - birth < 160;
+        const color = rgb(young ? C.rust : C.ink);
+        let item = branchEls.get(key);
+        if (!item) {
+          const g0 = el("g", { class: "branch" }, gBranches);
+          item = { g: g0, path: el("path", {}, g0), tip: null, inhib: null, ring: null };
+          if (young && !reduceMotion) {
+            g0.style.transformOrigin = `${sx}px ${y0}px`;
+            g0.classList.add("born");
+          }
+          branchEls.set(key, item);
+        }
+        if (item.timer) { clearTimeout(item.timer); item.timer = null; item.g.classList.remove("gone"); }
+        item.path.setAttribute("d", branchPath(sx, y0, tx, ty, (slot % 2 ? 1 : -1) * (3 + 3 * mag), 1.1 + 3.2 * mag, 0.45));
+        item.path.setAttribute("fill", color);
+        item.path.setAttribute("opacity", young ? 1 : 0.5 + 0.5 * mag);
+        const inhib = g < 0;
+        if (item.inhib !== inhib) {
+          if (item.tip) item.tip.remove();
+          item.tip = inhib ? el("line", { "stroke-width": 1.6, "stroke-linecap": "round" }, item.g) : el("circle", {}, item.g);
+          item.inhib = inhib;
+        }
+        if (inhib) {
+          const px = -Math.sin(ang) * 3.4, py = Math.cos(ang) * 3.4;
+          item.tip.setAttribute("x1", tx + px); item.tip.setAttribute("y1", ty + py);
+          item.tip.setAttribute("x2", tx - px); item.tip.setAttribute("y2", ty - py);
+          item.tip.setAttribute("stroke", color);
+        } else {
+          item.tip.setAttribute("cx", tx); item.tip.setAttribute("cy", ty);
+          item.tip.setAttribute("r", 1.3 + 1.1 * mag); item.tip.setAttribute("fill", color);
+        }
+        // anillo en la punta de las ramas recién brotadas: una pista que no depende del color
+        if (young && !item.ring) item.ring = el("circle", { fill: "none", "stroke-width": 1 }, item.g);
+        if (!young && item.ring) { item.ring.remove(); item.ring = null; }
+        if (item.ring) {
+          item.ring.setAttribute("cx", tx); item.ring.setAttribute("cy", ty);
+          item.ring.setAttribute("r", 4.2 + 1.1 * mag); item.ring.setAttribute("stroke", color);
+        }
+      });
+    }));
+    for (const [key, item] of branchEls) {
+      if (seen.has(key) || item.timer) continue;
+      item.g.classList.add("gone");
+      item.timer = setTimeout(() => { item.g.remove(); branchEls.delete(key); }, reduceMotion ? 0 : 260);
+    }
+  }
+
+  // ------------------------------------------------------------ gráfica del entrenamiento
+  const chart = $("chart"), scrubber = $("scrubber");
   const lossD = D.dendrita.loss, lossM = D.mlp.loss;
-  const allLoss = lossD.concat(lossM).filter(v => v > 0);
-  const lmin = Math.log10(Math.min(...allLoss)), lmax = Math.log10(Math.max(...allLoss));
+  const positive = lossD.concat(lossM).filter(v => v > 0);
+  const lmin = Math.log10(Math.min(...positive)), lmax = Math.log10(Math.max(...positive));
+  const pM = snapsM[0].params, pD = snapsD.map(s => s.params);
+  const pmin = Math.min(pM, ...pD), pmax = Math.max(pM, ...pD);
 
   function drawChart(ep) {
     const dpr = window.devicePixelRatio || 1;
     const W = Math.round(chart.clientWidth * dpr), Hc = Math.round(chart.clientHeight * dpr);
+    if (!W) return;
     if (chart.width !== W || chart.height !== Hc) { chart.width = W; chart.height = Hc; }
-    const ctx = chart.getContext("2d"), padT = 18 * dpr, padB = 8 * dpr;
+    const ctx = chart.getContext("2d");
+    const ml = 46 * dpr, mr = 50 * dpr, mt = 20 * dpr, mb = 24 * dpr;
+    const x = e => ml + e / (D.epochs - 1) * (W - ml - mr);
+    const y = v => mt + (lmax - Math.log10(Math.max(v, 1e-12))) / (lmax - lmin || 1) * (Hc - mt - mb);
+    const yp = v => mt + 6 * dpr + (pmax - v) / (pmax - pmin || 1) * (Hc - mt - mb - 12 * dpr);
     ctx.clearRect(0, 0, W, Hc);
-    const X = e => e / (D.epochs - 1) * W;
-    const Y = v => padT + (lmax - Math.log10(Math.max(v, 1e-9))) / (lmax - lmin) * (Hc - padT - padB);
-    ctx.strokeStyle = "#1e2936"; ctx.lineWidth = dpr;
-    for (let d = Math.ceil(lmin); d <= Math.floor(lmax); d++) {
-      ctx.beginPath(); ctx.moveTo(0, Y(10 ** d)); ctx.lineTo(W, Y(10 ** d)); ctx.stroke();
-      ctx.fillStyle = css("--muted"); ctx.font = `${10 * dpr}px system-ui`; ctx.fillText(`1e${d}`, 4 * dpr, Y(10 ** d) - 3 * dpr);
-    }
-    const line = (arr, color, upto) => {
-      ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = 1.8 * dpr;
-      for (let e = 0; e <= upto; e++) e ? ctx.lineTo(X(e), Y(arr[e])) : ctx.moveTo(X(e), Y(arr[e]));
-      ctx.stroke();
-    };
-    ctx.globalAlpha = 0.18; line(lossM, css("--mlp"), lossM.length - 1); line(lossD, css("--sprout"), lossD.length - 1);
-    ctx.globalAlpha = 1; line(lossM, css("--mlp"), ep); line(lossD, css("--sprout"), ep);
+    ctx.font = `${11 * dpr}px Archivo, system-ui, sans-serif`;
+    ctx.textBaseline = "middle";
 
-    // parámetros activos (líneas discontinuas, eje derecho)
-    const pM = snapsM[0].params, pD = snapsD.map(s => s.params);
-    const pmin = Math.min(pM, ...pD) * 0.9, pmax = Math.max(pM, ...pD) * 1.06;
-    const YP = v => padT + (pmax - v) / (pmax - pmin) * (Hc - padT - padB);
-    ctx.setLineDash([5 * dpr, 4 * dpr]); ctx.lineWidth = 1.4 * dpr;
-    ctx.strokeStyle = css("--mlp");
-    ctx.beginPath(); ctx.moveTo(0, YP(pM)); ctx.lineTo(W, YP(pM)); ctx.stroke();
-    ctx.strokeStyle = css("--pos"); ctx.beginPath();
-    let actual = pD[0];
-    snapsD.forEach((s, i) => {
-      if (s.epoch > ep) return;
-      if (i === 0) ctx.moveTo(X(s.epoch), YP(s.params));
-      else { ctx.lineTo(X(s.epoch), YP(actual)); ctx.lineTo(X(s.epoch), YP(s.params)); }
-      actual = s.params;
-    });
-    ctx.lineTo(X(ep), YP(actual)); ctx.stroke(); ctx.setLineDash([]);
-    ctx.font = `${10 * dpr}px system-ui`; ctx.textAlign = "right";
-    ctx.fillStyle = css("--mlp"); ctx.fillText(`MLP ${pM} parámetros`, W - 4 * dpr, YP(pM) - 4 * dpr);
-    ctx.fillStyle = css("--pos"); ctx.fillText(`Dendrita ${actual}`, W - 4 * dpr, YP(actual) + 12 * dpr);
-    ctx.textAlign = "left";
+    // rejilla y ejes
+    ctx.lineWidth = dpr;
+    for (let d = Math.ceil(lmin); d <= Math.floor(lmax); d++) {
+      ctx.strokeStyle = rgb(C.rule);
+      ctx.beginPath(); ctx.moveTo(ml, Math.round(y(10 ** d)) + 0.5); ctx.lineTo(W - mr, Math.round(y(10 ** d)) + 0.5); ctx.stroke();
+      ctx.fillStyle = rgb(C.muted); ctx.textAlign = "right"; ctx.fillText(dec(d), ml - 8 * dpr, y(10 ** d));
+    }
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    for (let e = 0; e < D.epochs; e += 500) {
+      ctx.fillStyle = rgb(C.muted); ctx.fillText(int(e), x(e), Hc - mb + 7 * dpr);
+      ctx.strokeStyle = rgb(C.rule); ctx.beginPath(); ctx.moveTo(x(e) + 0.5, Hc - mb); ctx.lineTo(x(e) + 0.5, Hc - mb + 4 * dpr); ctx.stroke();
+    }
+    ctx.strokeStyle = rgb(C.muted); ctx.beginPath(); ctx.moveTo(ml, Hc - mb + 0.5); ctx.lineTo(W - mr, Hc - mb + 0.5); ctx.stroke();
+
+    // parámetros activos (punteado, con la cifra a la derecha)
+    ctx.setLineDash([0.1 * dpr, 3.4 * dpr]); ctx.lineCap = "round"; ctx.lineWidth = 1.8 * dpr;
+    ctx.strokeStyle = rgb(C.graphite); ctx.globalAlpha = 0.9;
+    ctx.beginPath(); ctx.moveTo(ml, yp(pM)); ctx.lineTo(W - mr, yp(pM)); ctx.stroke();
+    ctx.strokeStyle = rgb(C.rust); ctx.beginPath();
+    let cur = pD[0];
+    ctx.moveTo(ml, yp(cur));
+    for (const s of snapsD) {
+      if (s.epoch > ep) break;
+      if (s.params !== cur) { ctx.lineTo(x(s.epoch), yp(cur)); ctx.lineTo(x(s.epoch), yp(s.params)); cur = s.params; }
+    }
+    ctx.lineTo(x(ep), yp(cur)); ctx.stroke();
+    ctx.setLineDash([]); ctx.lineCap = "butt"; ctx.globalAlpha = 1;
+    ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    const sep = Math.abs(yp(pM) - yp(cur)) < 12 * dpr ? 6 * dpr : 0;
+    ctx.fillStyle = rgb(C.graphite); ctx.fillText(int(pM), W - mr + 7 * dpr, yp(pM) - (yp(pM) <= yp(cur) ? sep : -sep));
+    ctx.fillStyle = rgb(C.rust); ctx.fillText(int(cur), W - mr + 7 * dpr, yp(cur) + (yp(pM) <= yp(cur) ? sep : -sep));
+
+    // pérdida de entrenamiento: continua para Dendrita, discontinua para la red clásica
+    const line = (arr, color, from, to, alpha, width, dash = []) => {
+      ctx.beginPath(); ctx.strokeStyle = rgb(color); ctx.globalAlpha = alpha; ctx.lineWidth = width * dpr;
+      ctx.setLineDash(dash.map(v => v * dpr));
+      for (let e = from; e <= to; e++) e === from ? ctx.moveTo(x(e), y(arr[e])) : ctx.lineTo(x(e), y(arr[e]));
+      ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    };
+    const dashM = [6, 3];
+    const last = Math.min(ep, lossD.length - 1);
+    line(lossM, C.graphite, Math.min(ep, lossM.length - 1), lossM.length - 1, 0.2, 1.5, dashM);
+    line(lossD, C.rust, last, lossD.length - 1, 0.2, 1.5);
+    line(lossM, C.graphite, 0, Math.min(ep, lossM.length - 1), 1, 1.7, dashM);
+    line(lossD, C.rust, 0, last, 1, 1.9);
+
+    // brotes y podas
     for (const ev of events) {
-      const x = X(ev.epoch), past = ev.epoch <= ep;
-      ctx.fillStyle = ev.kind === "sprout" ? css("--sprout") : css("--prune");
-      ctx.globalAlpha = past ? 1 : 0.25;
+      const ex = x(ev.epoch), past = ev.epoch <= ep, sz = 4 * dpr, top = 3 * dpr;
+      ctx.globalAlpha = past ? 1 : 0.3;
+      ctx.fillStyle = rgb(ev.kind === "sprout" ? C.rust : C.ink);
       ctx.beginPath();
-      if (ev.kind === "sprout") { ctx.moveTo(x, 3 * dpr); ctx.lineTo(x - 4 * dpr, 11 * dpr); ctx.lineTo(x + 4 * dpr, 11 * dpr); }
-      else { ctx.moveTo(x, 11 * dpr); ctx.lineTo(x - 4 * dpr, 3 * dpr); ctx.lineTo(x + 4 * dpr, 3 * dpr); }
+      if (ev.kind === "sprout") { ctx.moveTo(ex, top); ctx.lineTo(ex + sz, top + 2 * sz); ctx.lineTo(ex - sz, top + 2 * sz); }
+      else { ctx.moveTo(ex, top + 2 * sz); ctx.lineTo(ex + sz, top); ctx.lineTo(ex - sz, top); }
       ctx.fill();
     }
-    ctx.globalAlpha = 1; ctx.strokeStyle = "#cdd9e5"; ctx.lineWidth = dpr;
-    ctx.beginPath(); ctx.moveTo(X(ep), padT); ctx.lineTo(X(ep), Hc); ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    // posición actual
+    ctx.strokeStyle = rgb(C.ink); ctx.lineWidth = 1.2 * dpr;
+    ctx.beginPath(); ctx.moveTo(Math.round(x(ep)) + 0.5, mt - 4 * dpr); ctx.lineTo(Math.round(x(ep)) + 0.5, Hc - mb); ctx.stroke();
   }
 
-  // ---------------------------------------------------------------- estado y reproducción
-  let idx = 0, playing = false, acc = 0, last = 0;
-  const scrub = $("scrub"); scrub.max = N - 1;
-  $("m-neurons").textContent = `${D.mlp.width}+${D.mlp.width}`;
+  // ------------------------------------------------------------ estado, reproducción y teclado
+  // Las instantáneas se guardan al terminar una época (índice e, desde 0); se muestran como «época e + 1».
+  let idx = 0, playing = false, acc = 0, last = 0, speed = 1, autoplay = 0;
+  scrubber.setAttribute("aria-valuemax", D.epochs);
 
   function render() {
     const sd = snapsD[idx], sm = snapsM[Math.min(idx, snapsM.length - 1)];
-    drawBoard($("board-d"), sd.grid); drawBoard($("board-m"), sm.grid);
-    drawNet(sd); drawChart(sd.epoch);
-    $("d-acc").textContent = fmtPct(sd.test); $("m-acc").textContent = fmtPct(sm.test);
-    $("d-acc-box").classList.toggle("win", sd.test > sm.test + 0.005);
-    $("m-acc-box").classList.toggle("win", sm.test > sd.test + 0.005);
-    $("d-params").textContent = sd.params; $("m-params").textContent = sm.params;
-    $("d-branches").textContent = sd.net.reduce((s, layer) => s + layer.reduce((t, b) => t + b.length, 0), 0);
+    svg.style.setProperty("--net-k", (480 / (svg.clientWidth || 480)).toFixed(3));
+    drawMap($("map-d"), sd.grid);
+    drawMap($("map-m"), sm.grid);
+    drawNet(sd);
+    drawChart(sd.epoch);
+    const ramas = sd.net.reduce((s, layer) => s + layer.reduce((t, b) => t + b.length, 0), 0);
     const brotes = events.filter(e => e.kind === "sprout" && e.epoch <= sd.epoch).length;
     const podas = events.filter(e => e.kind === "prune" && e.epoch <= sd.epoch).length;
-    $("ev-count").textContent = `${brotes} brotes · ${podas} podas`;
-    $("epoch").textContent = `época ${sd.epoch} / ${D.epochs - 1}`;
-    $("d-tag").textContent = "crece sola"; $("m-tag").textContent = `${D.mlp.width}×${D.mlp.width}, tamaño fijo`;
-    scrub.value = idx;
+    $("d-acc").textContent = pct(sd.test); $("m-acc").textContent = pct(sm.test);
+    $("d-params").textContent = int(sd.params); $("m-params").textContent = int(sm.params);
+    $("d-struct").textContent = `${ramas} ramas · ${brotes} ${brotes === 1 ? "brote" : "brotes"} · ${podas} ${podas === 1 ? "poda" : "podas"}`;
+    $("m-struct").textContent = `${D.mlp.width} + ${D.mlp.width} neuronas`;
+    $("net-count").textContent = `${ramas} ramas en ${hidden.reduce((a, b) => a + b, 0)} neuronas`;
+    const epoca = sd.epoch + 1;
+    $("epoch").innerHTML = `Época <strong>${int(epoca)}</strong> de ${int(D.epochs)}`;
+    $("readout-caption").textContent = `Valores en la época ${int(epoca)}`;
+    scrubber.setAttribute("aria-valuenow", epoca);
+    scrubber.setAttribute("aria-valuetext",
+      `Época ${int(epoca)}: Dendrita ${pct(sd.test)} con ${int(sd.params)} parámetros; red clásica ${pct(sm.test)}; ` +
+      `pérdida ${lossD[sd.epoch].toLocaleString("es-ES", { maximumSignificantDigits: 2 })} frente a ` +
+      `${lossM[Math.min(sd.epoch, lossM.length - 1)].toLocaleString("es-ES", { maximumSignificantDigits: 2 })}`);
   }
 
+  function setPlaying(on) {
+    clearTimeout(autoplay);   // cualquier interacción anula la reproducción automática pendiente
+    playing = on;
+    $("play-label").textContent = on ? "Pausar" : "Reproducir";
+    $("play").setAttribute("aria-label", on ? "Pausar el entrenamiento" : "Reproducir el entrenamiento");
+    $("play-icon").innerHTML = on
+      ? '<rect x="2.5" y="1.5" width="3.2" height="11" fill="currentColor"/><rect x="8.3" y="1.5" width="3.2" height="11" fill="currentColor"/>'
+      : '<path d="M3 1.5 L12 7 L3 12.5 Z" fill="currentColor"/>';
+    if (on) {
+      if (idx >= N - 1) idx = 0;
+      last = performance.now(); acc = 0;
+      requestAnimationFrame(tick);
+    }
+  }
   function tick(t) {
     if (!playing) return;
-    acc += (t - last) * +$("speed").value; last = t;
-    while (acc > 70) { acc -= 70; idx++; }
+    // una pestaña oculta o un fotograma lento nunca hace saltar instantáneas
+    acc += Math.min(Math.max(t - last, 0), 250) * speed; last = t;
+    let moved = false;
+    while (acc > 75) { acc -= 75; idx++; moved = true; }
     if (idx >= N - 1) { idx = N - 1; setPlaying(false); }
-    render();
+    if (moved || !playing) render();
     if (playing) requestAnimationFrame(tick);
   }
-  function setPlaying(on) {
-    playing = on; $("play").textContent = on ? "❚❚ Pausa" : "▶ Reproducir";
-    if (on) { if (idx >= N - 1) idx = 0; last = performance.now(); acc = 0; requestAnimationFrame(tick); }
-  }
-  $("play").onclick = () => setPlaying(!playing);
-  scrub.oninput = () => { setPlaying(false); idx = +scrub.value; render(); };
-  const seek = e => {
-    const r = chart.getBoundingClientRect(), ep = (e.clientX - r.left) / r.width * (D.epochs - 1);
-    let best = 0; snapsD.forEach((s, i) => { if (Math.abs(s.epoch - ep) < Math.abs(snapsD[best].epoch - ep)) best = i; });
-    setPlaying(false); idx = best; render();
+  function go(i) { setPlaying(false); idx = Math.max(0, Math.min(N - 1, i)); render(); }
+
+  $("play").addEventListener("click", () => setPlaying(!playing));
+  document.querySelectorAll("[data-speed]").forEach(b => b.addEventListener("click", () => {
+    speed = +b.dataset.speed;
+    document.querySelectorAll("[data-speed]").forEach(o => o.setAttribute("aria-pressed", String(o === b)));
+  }));
+
+  const seek = ev => {
+    const r = chart.getBoundingClientRect();
+    const ml = 46, mr = 50;
+    const f = Math.max(0, Math.min(1, (ev.clientX - r.left - ml) / (r.width - ml - mr)));
+    const target = f * (D.epochs - 1);
+    let best = 0;
+    for (let i = 1; i < N; i++) if (Math.abs(snapsD[i].epoch - target) < Math.abs(snapsD[best].epoch - target)) best = i;
+    go(best);
   };
-  chart.addEventListener("pointerdown", e => { seek(e); chart.setPointerCapture(e.pointerId); });
-  chart.addEventListener("pointermove", e => { if (e.buttons) seek(e); });
-  window.addEventListener("resize", render);
+  // Ratón y lápiz: arrastrar mueve el tiempo. Táctil: un toque salta a esa época y un gesto horizontal
+  // la arrastra, pero el desplazamiento vertical de la página sigue funcionando (touch-action: pan-y).
+  let touchStart = null, touchDrag = false;
+  scrubber.addEventListener("pointerdown", ev => {
+    if (ev.pointerType === "touch") { touchStart = { x: ev.clientX, y: ev.clientY }; touchDrag = false; return; }
+    seek(ev); scrubber.setPointerCapture(ev.pointerId);
+  });
+  scrubber.addEventListener("pointermove", ev => {
+    if (ev.pointerType === "touch") {
+      if (!touchStart) return;
+      if (!touchDrag && Math.abs(ev.clientX - touchStart.x) > 8 && Math.abs(ev.clientX - touchStart.x) > Math.abs(ev.clientY - touchStart.y)) touchDrag = true;
+      if (touchDrag) seek(ev);
+      return;
+    }
+    if (scrubber.hasPointerCapture(ev.pointerId)) seek(ev);
+  });
+  scrubber.addEventListener("pointerup", ev => {
+    if (ev.pointerType === "touch" && touchStart && !touchDrag) seek(ev);
+    touchStart = null; touchDrag = false;
+  });
+  scrubber.addEventListener("pointercancel", () => { touchStart = null; touchDrag = false; });
+  scrubber.addEventListener("keydown", ev => {
+    const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 }[ev.key];
+    if (step) { go(idx + step); ev.preventDefault(); }
+    else if (ev.key === "Home") { go(0); ev.preventDefault(); }
+    else if (ev.key === "End") { go(N - 1); ev.preventDefault(); }
+    else if (ev.key === " ") { setPlaying(!playing); ev.preventDefault(); }
+  });
+
+  let resizeFrame = 0;
+  window.addEventListener("resize", () => { cancelAnimationFrame(resizeFrame); resizeFrame = requestAnimationFrame(render); });
+  if (document.fonts) document.fonts.ready.then(render);
   render();
-  setTimeout(() => setPlaying(true), 600);
+  if (!reduceMotion) autoplay = setTimeout(() => setPlaying(true), 700);
 })();
 </script>
 </body>

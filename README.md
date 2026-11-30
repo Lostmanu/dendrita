@@ -299,7 +299,8 @@ python -m http.server 8000 --directory demo
 ```
 
 Abre <http://localhost:8000> y verás cómo avanza el entrenamiento: la frontera de decisión de Dendrita junto a la de
-una red clásica con los mismos parámetros (una instantánea cada 25 épocas), las ramas brotando en el diagrama y la
+una red clásica de tamaño fijo con casi los mismos parámetros (189 frente a los 184 finales de Dendrita; una
+instantánea cada 25 épocas), las ramas brotando en el diagrama y la
 curva de pérdida con cada brote (▲) y cada poda (▼). Con la semilla por defecto la red solo brota (8 brotes, ninguna
 poda), así que no verás ningún ▼; prueba otras semillas con `python demo/make_demo.py --seed N`. También puedes abrir
 `demo/index.html` directamente con doble clic.

@@ -1,8 +1,9 @@
 """Genera demo/data.js: la película del entrenamiento para demo/index.html.
 
-Entrena una Dendrita (que crece) y un MLP clásico con el mismo número final de
-parámetros sobre las espirales de 3 vueltas, y guarda instantáneas de la
-frontera de decisión y de la estructura de la red.
+Entrena una Dendrita (que crece) y un MLP clásico de tamaño fijo, con el número de
+parámetros más cercano al de la Dendrita al terminar, sobre las espirales de 3
+vueltas. Guarda una instantánea de la frontera de decisión y de la estructura de
+la red tras la primera época y cada 25 épocas.
 
 Uso:  python demo/make_demo.py [--seed 0] [--epochs 3000]
 """
@@ -71,7 +72,7 @@ def main():
     snaps_d = []
 
     def cb_d(epoch, model, loss, acc, eventos):
-        if epoch % args.every == 0 or epoch == args.epochs - 1:
+        if epoch == 0 or (epoch + 1) % args.every == 0 or epoch == args.epochs - 1:
             snaps_d.append({"epoch": epoch, "acc": round(acc, 4), "test": round(accuracy(model, Xte, yte), 4),
                             "params": model.num_params(), "grid": frontier(model, pts),
                             "net": structure(model)})
@@ -85,7 +86,7 @@ def main():
     snaps_m = []
 
     def cb_m(epoch, model, loss, acc, eventos):
-        if epoch % args.every == 0 or epoch == args.epochs - 1:
+        if epoch == 0 or (epoch + 1) % args.every == 0 or epoch == args.epochs - 1:
             snaps_m.append({"epoch": epoch, "acc": round(acc, 4), "test": round(accuracy(model, Xte, yte), 4),
                             "params": model.num_params(), "grid": frontier(model, pts)})
 
