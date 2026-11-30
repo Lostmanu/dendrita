@@ -11,11 +11,15 @@
 
   /**
    * Convierte la tinta de un dibujo (valores 0..1, fila a fila) en una imagen de 28×28
-   * preparada como las de MNIST: se recorta el dígito, se escala para que su lado mayor
-   * mida 20 píxeles (sin deformarlo) y se coloca de forma que su centro de masa quede
-   * en el centro de la imagen. Devuelve null si no hay tinta.
+   * preparada como las del conjunto con el que aprendió la red. Se recorta el trazo, se
+   * escala sin deformarlo para que su lado mayor mida `caja` píxeles y se centra:
+   *   - MNIST (dígitos): caja de 20 y centro de masa en el centro (valores por defecto);
+   *   - EMNIST (letras): caja de 24 y el centro del recuadro del trazo en el centro.
+   * Devuelve null si no hay tinta.
    */
-  function preparar(tinta, ancho, alto) {
+  function preparar(tinta, ancho, alto, opciones) {
+    const caja = (opciones && opciones.caja) || CAJA;
+    const centrar = (opciones && opciones.centrar) || "masa";
     let x0 = ancho, y0 = alto, x1 = -1, y1 = -1;
     for (let y = 0; y < alto; y++) {
       for (let x = 0; x < ancho; x++) {
@@ -29,9 +33,9 @@
     }
     if (x1 < 0) return null;
     const w = x1 - x0 + 1, h = y1 - y0 + 1;
-    const escala = CAJA / Math.max(w, h);
-    const bw = Math.max(1, Math.min(CAJA, Math.round(w * escala)));
-    const bh = Math.max(1, Math.min(CAJA, Math.round(h * escala)));
+    const escala = caja / Math.max(w, h);
+    const bw = Math.max(1, Math.min(caja, Math.round(w * escala)));
+    const bh = Math.max(1, Math.min(caja, Math.round(h * escala)));
 
     // Reescalado por media de áreas: cada píxel de la caja promedia los píxeles del dibujo que
     // caen bajo él (siempre al menos uno), así funciona tanto al reducir como al ampliar.
@@ -49,16 +53,22 @@
       }
     }
 
-    // Centro de masa de la caja, para centrarla como hace MNIST.
-    let masa = 0, cx = 0, cy = 0;
-    for (let y = 0; y < bh; y++) {
-      for (let x = 0; x < bw; x++) {
-        const v = suma[y * bw + x];
-        masa += v; cx += v * x; cy += v * y;
+    let dx, dy;
+    if (centrar === "caja") {
+      // EMNIST: el recuadro del trazo, centrado en la imagen
+      dx = Math.round((LADO - bw) / 2); dy = Math.round((LADO - bh) / 2);
+    } else {
+      // MNIST: el centro de masa, en el centro de la imagen
+      let masa = 0, cx = 0, cy = 0;
+      for (let y = 0; y < bh; y++) {
+        for (let x = 0; x < bw; x++) {
+          const v = suma[y * bw + x];
+          masa += v; cx += v * x; cy += v * y;
+        }
       }
+      cx /= masa; cy /= masa;
+      dx = Math.round((LADO - 1) / 2 - cx); dy = Math.round((LADO - 1) / 2 - cy);
     }
-    cx /= masa; cy /= masa;
-    const dx = Math.round((LADO - 1) / 2 - cx), dy = Math.round((LADO - 1) / 2 - cy);
 
     const imagen = new Float64Array(LADO * LADO);
     for (let y = 0; y < bh; y++) {
@@ -93,11 +103,12 @@
       }
       somas[k] = a > 0 ? a : 0;           // soma: ReLU
     }
-    const logits = new Float64Array(10);
+    const L = m.bout.length;              // 10 dígitos o 26 letras
+    const logits = new Float64Array(L);
     let mayor = -Infinity;
-    for (let j = 0; j < 10; j++) {
+    for (let j = 0; j < L; j++) {
       let z = m.bout[j];
-      for (let k = 0; k < K; k++) z += somas[k] * m.Wout[k * 10 + j];
+      for (let k = 0; k < K; k++) z += somas[k] * m.Wout[k * L + j];
       logits[j] = z;
       if (z > mayor) mayor = z;
     }

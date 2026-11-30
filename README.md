@@ -305,20 +305,36 @@ curva de pérdida con cada brote (▲) y cada poda (▼). Con la semilla por def
 poda), así que no verás ningún ▼; prueba otras semillas con `python demo/make_demo.py --seed N`. También puedes abrir
 `demo/index.html` directamente con doble clic.
 
-### Dibuja un número
+### Dibuja un número o una letra
 
-En `demo/dibuja/index.html` (o <http://localhost:8000/dibuja/> con el servidor de arriba) dibujas un dígito con el
-ratón o el dedo y la red lo adivina mientras dibujas, con la probabilidad de cada dígito. También muestra el dibujo
-tal como lo ve la red (28 × 28 píxeles, centrado como MNIST) y, si quieres, qué ramas se activan. Todo el cálculo se
-hace en el navegador con los pesos de una red ya entrenada (97,3 % en el examen de MNIST). Para volver a entrenarla:
+En `demo/dibuja/index.html` (o <http://localhost:8000/dibuja/> con el servidor de arriba) dibujas con el ratón o el
+dedo y la red adivina lo que es mientras dibujas. Tiene dos modos:
+
+| Modo | Datos de entrenamiento | Red | Acierto en el examen |
+|---|---|---|---|
+| Dígitos | MNIST: 60.000 dígitos | 64 neuronas × 16 ramas | 97,3 % (10.000 dígitos) |
+| Letras | EMNIST: 124.800 letras de la A a la Z | 128 neuronas × 24 ramas | 89,4 % (20.800 letras) |
+
+En EMNIST cada clase junta la mayúscula y la minúscula, así que la red de letras no las distingue. Lo que más
+confunde en el examen es la I con la L y la G con la Q. El tamaño de la red de letras se eligió comparando tres
+tamaños en un 10 % apartado del entrenamiento, sin tocar el examen.
+
+La página muestra la probabilidad de cada opción, el dibujo tal como lo ve la red y, si quieres, qué ramas se
+activan. Todo el cálculo se hace en el navegador. Para volver a entrenar las redes:
 
 ```powershell
-python demo/make_digits_model.py
+python demo/make_draw_model.py
 ```
 
-Entrena 10 épocas con los dígitos desplazados al azar hasta 2 píxeles, para que tolere dibujos mal centrados, y
-guarda los pesos en `demo/dibuja/modelo.js`. `tests/test_dibuja.py` comprueba que el código del navegador da las
-mismas probabilidades que Python.
+```powershell
+python demo/make_draw_model.py --conjunto letras --neuronas 128 --ramas 24 --epocas 12
+```
+
+El segundo descarga EMNIST del NIST la primera vez (unos 562 MB, a `data/`). Los dos conjuntos preparan sus imágenes
+de forma distinta: en MNIST el dígito ocupa una caja de 20 píxeles y se centra por su centro de masa; en EMNIST la
+letra ocupa una caja de 24 y se centra por su recuadro. La página prepara tus dibujos igual que el conjunto del modo
+elegido. Durante el entrenamiento las imágenes se desplazan al azar hasta 2 píxeles para tolerar dibujos mal
+centrados. `tests/test_dibuja.py` comprueba que el código del navegador da las mismas probabilidades que Python.
 
 ## Uso
 
@@ -363,6 +379,8 @@ que la red dice que son. Se puede ajustar con `--epocas`, `--neuronas`, `--ramas
 | `dendrita/data.py` | Conjuntos 2D sintéticos: espirales, tablero, anillos, lunas |
 | `dendrita/receptive.py` | v0.2: ramas con campo receptivo (parches o píxeles al azar) y `SparseLinear` |
 | `dendrita/mnist.py` | Lector de MNIST con descarga opcional y comprobación MD5 |
+| `dendrita/emnist.py` | Lector de EMNIST (letras), con descarga opcional y comprobación SHA-256 |
+| `demo/dibuja/` | Página «Dibuja un número o una letra» y redes exportadas |
 | `benchmarks/compare.py` | Comparación justa contra un MLP con el mismo número de parámetros |
 | `benchmarks/mnist_compare.py` | v0.2: dendritas con campo receptivo contra MLP denso y disperso en MNIST |
 | `demo/` | Visualización interactiva del entrenamiento |

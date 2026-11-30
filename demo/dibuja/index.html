@@ -63,6 +63,14 @@
   .answer { display: flex; align-items: flex-end; gap: 1.1rem; min-height: 7.5rem; margin-bottom: 0.4rem }
   .guess { font: 700 clamp(5.5rem, 4rem + 4vw, 7.5rem)/0.82 var(--sans); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; min-width: 0.62em }
   .guess.empty { color: var(--rule-strong) }
+  .guess .minus { font-size: 0.5em; font-weight: 600; letter-spacing: 0; margin-left: 0.06em; color: var(--ink-soft) }
+
+  /* selector de modo */
+  .modes { display: inline-flex; margin: 0 0 clamp(1rem, 2.4vw, 1.5rem) }
+  .modes button { border-radius: 0; margin-left: -1px; padding: 0.55rem 1.05rem; font-size: 0.92rem }
+  .modes button:first-child { border-radius: 6px 0 0 6px; margin-left: 0 }
+  .modes button:last-child { border-radius: 0 6px 6px 0 }
+  .modes button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--bg); position: relative }
   .verdict { font: 420 1rem/1.45 var(--sans); color: var(--ink-soft); padding-bottom: 0.35rem; text-wrap: pretty }
   .verdict strong { color: var(--ink); font-weight: 620 }
   .verdict .ok { color: var(--rust-ink); font-weight: 620 }
@@ -114,28 +122,33 @@
   @media (forced-colors: active) {
     /* el dibujo es tinta sobre blanco: se mantiene aunque el tema de alto contraste sea oscuro */
     .pad, .seen-img, .bars .track, .bars .fill { forced-color-adjust: none }
+    .modes button[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; border-color: Highlight; color: HighlightText }
   }
 </style>
 </head>
 <body>
 <header class="column">
   <a class="back" href="../index.html">Volver a la demo del entrenamiento</a>
-  <h1>Dibuja un número</h1>
-  <p class="dek">La red de Dendrita que aprendió con 60.000 dígitos escritos a mano intenta adivinar el tuyo mientras
-    lo dibujas. Todo el cálculo ocurre en tu navegador.</p>
+  <h1 id="titulo">Dibuja un número</h1>
+  <p class="dek" id="dek">La red de Dendrita que aprendió con 60.000 dígitos escritos a mano intenta adivinar el tuyo
+    mientras lo dibujas. Todo el cálculo ocurre en tu navegador.</p>
 </header>
 
 <main>
 <section class="plate" aria-label="Dibujo y respuesta de la red">
   <div class="wide">
-    <p class="missing" id="missing" hidden>Faltan los datos de la red. Genéralos con
-      <code>python demo/make_digits_model.py</code> y vuelve a abrir esta página.</p>
+    <div class="modes" role="group" aria-label="Qué quieres dibujar">
+      <button type="button" data-modo="digitos" aria-pressed="true">Dígitos</button>
+      <button type="button" data-modo="letras" aria-pressed="false">Letras</button>
+    </div>
+    <p class="missing" id="missing" hidden></p>
     <div class="bench" id="bench">
       <div>
         <p class="panel-head"><span>Tu dibujo</span><small>con el ratón o el dedo</small></p>
         <div class="pad">
-          <canvas id="pad" width="640" height="640" role="img" aria-label="Recuadro para dibujar un dígito del 0 al 9 con el ratón o el dedo"></canvas>
-          <p class="hint" id="hint">Dibuja un dígito del 0 al 9.<br>Grande y sin salirte del recuadro funciona mejor.</p>
+          <canvas id="pad" width="640" height="640" role="img" aria-label="Recuadro para dibujar con el ratón o el dedo"></canvas>
+          <p class="hint"><span id="hint-text">Dibuja un dígito del 0 al 9.</span><br>Grande y sin salirte del recuadro
+            funciona mejor.</p>
         </div>
         <div class="actions">
           <button type="button" id="clear">Borrar dibujo</button>
@@ -150,7 +163,7 @@
           <p class="verdict" id="verdict">Todavía no hay nada que adivinar.</p>
         </div>
         <p class="sr-only" id="announce" aria-live="polite"></p>
-        <ul class="bars" id="bars" aria-label="Probabilidad de cada dígito"></ul>
+        <ul class="bars" id="bars"></ul>
 
         <div class="seen">
           <div class="seen-img">
@@ -159,7 +172,7 @@
           </div>
           <div>
             <p><b style="font: 620 0.92rem var(--sans); color: var(--ink)">Lo que ve la red.</b> Tu dibujo recortado,
-              reducido a 28 × 28 píxeles y centrado, igual que los dígitos con los que aprendió.</p>
+              reducido a 28 × 28 píxeles y centrado, igual que las imágenes con las que aprendió.</p>
             <label class="toggle"><input type="checkbox" id="show-branches"> Mostrar las ramas más activas</label>
             <p id="branches-note" hidden style="margin-top:0.5rem">Cada cuadrado es el parche de 4 × 4 píxeles que mira
               una rama de las tres neuronas más activas; cuanto más intenso, más se activa la rama.</p>
@@ -172,33 +185,26 @@
 
 <article class="column">
   <h2>Cómo lo hace</h2>
-  <p>Primero prepara tu dibujo como los dígitos de MNIST: lo recorta, lo reduce hasta que su lado mayor mide 20
-    píxeles sin deformarlo y lo coloca en una imagen de 28 × 28 con su centro de masa en el centro. Luego lo pasa por
-    la red: <span id="arch">64 neuronas dendríticas con 16 ramas cada una</span>. Cada rama mira solo un parche de
-    4 × 4 píxeles, cada neurona combina lo que ven sus ramas y diez neuronas de salida, una por dígito, dan la
-    probabilidad final.</p>
+  <p id="como">Primero prepara tu dibujo como los dígitos de MNIST y luego lo pasa por una red de neuronas dendríticas
+    en la que cada rama mira solo un parche de 4 × 4 píxeles.</p>
   <p>La red no se entrena aquí: viene ya entrenada, y esta página solo hace las cuentas con sus pesos.</p>
 
   <h2>Por qué a veces falla</h2>
-  <p>En el examen de MNIST, con 10.000 dígitos que no vio al entrenar, acierta <span id="exam-acc">un 97 %</span>.
-    Con tus dibujos puede fallar más: dibujar con el ratón o el dedo no se parece del todo a escribir con bolígrafo, y
-    la red solo conoce la letra de las personas que escribieron esos 60.000 dígitos. Si duda, prueba a dibujar más
-    grande, con trazos continuos y sin salirte del recuadro. No hace falta centrarlo: la página lo centra sola.</p>
+  <p id="falla">Dibujar con el ratón o el dedo no se parece del todo a escribir con bolígrafo, y la red solo conoce la
+    letra de las personas que escribieron sus datos de entrenamiento.</p>
 </article>
 </main>
 
 <footer>
-  <div class="column" id="foot">Red entrenada con <code>python demo/make_digits_model.py</code>.</div>
+  <div class="column" id="foot">Redes entrenadas con <code>python demo/make_draw_model.py</code>.</div>
 </footer>
 
-<script src="modelo.js"></script>
 <script src="red.js"></script>
 <script>
 (() => {
   "use strict";
-  const M = window.DENDRITA_DIGITOS, R = window.DendritaRed;
+  const R = window.DendritaRed;
   const $ = id => document.getElementById(id);
-  if (!M || !R) { $("missing").hidden = false; $("bench").hidden = true; return; }
 
   const root = getComputedStyle(document.documentElement);
   function oklch(name) {   // OKLCH → sRGB, para pintar en canvas con los mismos colores que el CSS
@@ -216,26 +222,121 @@
   const pct = v => v >= 0.9995 && v < 1 ? "> 99,9 %"
     : (100 * v).toLocaleString("es-ES", { maximumFractionDigits: v < 0.995 ? 0 : 1 }) + " %";
   const seguridad = v => v >= 0.9995 && v < 1 ? "más de un 99,9 %" : `un ${pct(v)}`;
+  const miles = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 
-  $("model-note").textContent = `${pct(M.acierto_examen)} en el examen de MNIST`;
-  $("exam-acc").textContent = `un ${pct(M.acierto_examen)}`;
-  $("arch").textContent = `${M.neuronas} neuronas dendríticas con ${M.ramas} ramas cada una`;
-  $("foot").innerHTML = `Red entrenada con <code>python demo/make_digits_model.py</code>: ${M.epocas} épocas, ` +
-    `${pct(M.acierto_examen)} de acierto en el examen de MNIST.`;
+  // ------------------------------------------------------------ los dos modos
+  const MODOS = {
+    digitos: {
+      archivo: "modelo.js", variable: "DENDRITA_DIGITOS", titulo: "Dibuja un número",
+      uno: "un dígito", cosas: "dígitos", hint: "Dibuja un dígito del 0 al 9.",
+      muestra: "Probar con un dígito del examen", barras: "todas", grosor: 13,
+      comando: "python demo/make_draw_model.py",
+    },
+    letras: {
+      archivo: "modelo_letras.js", variable: "DENDRITA_LETRAS", titulo: "Dibuja una letra",
+      uno: "una letra", cosas: "letras", hint: "Dibuja una letra de la A a la Z, mayúscula o minúscula.",
+      muestra: "Probar con una letra del examen", barras: 5, grosor: 12,
+      comando: "python demo/make_draw_model.py --conjunto letras",
+    },
+  };
+  let modo = null, M = null, cfg = null;
+
+  function cargarModelo(c) {
+    if (window[c.variable]) return Promise.resolve(window[c.variable]);
+    return new Promise((ok, mal) => {
+      const s = document.createElement("script");
+      s.src = c.archivo;
+      s.onload = () => (window[c.variable] ? ok(window[c.variable]) : mal(new Error("modelo vacío")));
+      s.onerror = () => mal(new Error(`no se pudo cargar ${c.archivo}`));
+      document.body.appendChild(s);
+    });
+  }
+
+  const etiqueta = j => (M.etiquetas ? M.etiquetas[j] : String(j));
+  const nombreConjunto = () => M.nombre_conjunto || "MNIST";
+  function articulo(j) { return modo === "letras" ? `una ${etiqueta(j)}` : `un ${etiqueta(j)}`; }
+
+  let peticion = 0;   // gana siempre el último clic, aunque otro modelo termine de cargar después
+  async function cambiarModo(nombre) {
+    const c = MODOS[nombre], mia = ++peticion;
+    document.querySelectorAll("[data-modo]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.modo === nombre)));
+    let modelo;
+    try {
+      modelo = await cargarModelo(c);
+      if (mia !== peticion) return;
+    } catch (e) {
+      if (mia !== peticion) return;
+      $("missing").innerHTML = `Falta la red de ${c.cosas}. Genérala con <code>${c.comando}</code> y vuelve a abrir esta página.`;
+      $("missing").hidden = false; $("bench").hidden = true;
+      modo = null; M = null;   // así se puede volver al otro modo
+      return;
+    }
+    $("missing").hidden = true; $("bench").hidden = false;
+    modo = nombre; cfg = c; M = modelo;
+    const enLetras = nombre === "letras";
+    const nEntreno = M.imagenes_entrenamiento || 60000, nExamen = M.imagenes_examen || 10000;
+    const prep = M.preparacion || { caja: 20, centrar: "masa" };
+
+    document.title = `${c.titulo} · Dendrita`;
+    $("titulo").textContent = c.titulo;
+    $("dek").textContent = `La red de Dendrita que aprendió con ${miles(nEntreno)} ${c.cosas} escrit${enLetras ? "as" : "os"} ` +
+      `a mano intenta adivinar ${enLetras ? "la tuya mientras la dibujas" : "el tuyo mientras lo dibujas"}. ` +
+      "Todo el cálculo ocurre en tu navegador.";
+    $("hint-text").textContent = c.hint;
+    $("pad").setAttribute("aria-label", `Recuadro para dibujar ${c.uno} con el ratón o el dedo`);
+    $("sample").textContent = c.muestra;
+    $("model-note").textContent = `${pct(M.acierto_examen)} en el examen de ${nombreConjunto()}`;
+    $("bars").setAttribute("aria-label", c.barras === "todas" ? `Probabilidad de cada ${enLetras ? "letra" : "dígito"}`
+      : `Las ${c.barras} ${c.cosas} más probables`);
+
+    const centrado = prep.centrar === "masa" ? "con su centro de masa en el centro" : "centrado";
+    $("como").textContent = `Primero prepara tu dibujo como ${enLetras ? "las letras" : "los dígitos"} de ${nombreConjunto()}: ` +
+      `lo recorta, lo reduce hasta que su lado mayor mide ${prep.caja} píxeles sin deformarlo y lo coloca en una imagen ` +
+      `de 28 × 28 ${centrado}. Luego lo pasa por la red: ${M.neuronas} neuronas dendríticas con ${M.ramas} ramas cada ` +
+      `una. Cada rama mira solo un parche de 4 × 4 píxeles, cada neurona combina lo que ven sus ramas y ` +
+      `${M.bout.length} neuronas de salida, una por ${enLetras ? "letra" : "dígito"}, dan la probabilidad final.` +
+      (enLetras ? ` ${nombreConjunto()} junta cada mayúscula con su minúscula en la misma clase, así que la red no las distingue.` : "");
+
+    let falla = `En el examen de ${nombreConjunto()}, con ${miles(nExamen)} ${c.cosas} que no vio al entrenar, acierta ` +
+      `${seguridad(M.acierto_examen)}. Con tus dibujos puede fallar más: dibujar con el ` +
+      "ratón o el dedo no se parece del todo a escribir con bolígrafo, y la red solo conoce la letra de las personas que " +
+      `escribieron sus ${c.cosas} de entrenamiento.`;
+    if (M.confusiones && M.confusiones.length) {
+      const pares = M.confusiones.slice(0, 3).map(([a, b]) => enLetras ? `la ${a} y la ${b}` : `el ${a} y el ${b}`);
+      falla += ` Lo que más confunde en el examen: ${pares.slice(0, -1).join(", ")} y ${pares.at(-1)}.`;
+    }
+    falla += " Si duda, prueba a dibujar más grande, con trazos continuos y sin salirte del recuadro. No hace falta " +
+      "centrarlo: la página lo centra sola.";
+    $("falla").textContent = falla;
+    $("foot").innerHTML = `Red entrenada con <code>${c.comando}</code>: ${M.epocas} épocas, ` +
+      `${pct(M.acierto_examen)} de acierto en el examen de ${nombreConjunto()}.`;
+
+    construirBarras();
+    try { history.replaceState(null, "", enLetras ? "?modo=letras" : location.pathname); } catch (e) { /* file:// */ }
+    borrar();
+  }
+  document.querySelectorAll("[data-modo]").forEach(b => b.addEventListener("click", () => {
+    if (b.getAttribute("aria-pressed") !== "true") cambiarModo(b.dataset.modo);
+  }));
 
   // ------------------------------------------------------------ barras de probabilidad
-  const barras = [];
-  for (let d = 0; d < 10; d++) {
-    const li = document.createElement("li");
-    li.innerHTML = `<span>${d}</span><span class="track"><span class="fill"></span></span><span class="p">–</span>`;
-    $("bars").appendChild(li);
-    barras.push({ li, fill: li.querySelector(".fill"), p: li.querySelector(".p") });
+  let barras = [];
+  function construirBarras() {
+    $("bars").replaceChildren();
+    const n = cfg.barras === "todas" ? M.bout.length : cfg.barras;
+    barras = Array.from({ length: n }, (_, i) => {
+      const li = document.createElement("li");
+      li.innerHTML = `<span class="d"></span><span class="track"><span class="fill"></span></span><span class="p">–</span>`;
+      $("bars").appendChild(li);
+      const b = { li, d: li.querySelector(".d"), fill: li.querySelector(".fill"), p: li.querySelector(".p") };
+      b.d.textContent = cfg.barras === "todas" ? etiqueta(i) : "·";
+      return b;
+    });
   }
 
   // ------------------------------------------------------------ recuadro de dibujo
   const pad = $("pad"), ctx = pad.getContext("2d");
   const N = pad.width;
-  const grosor = N / 13;          // trazo proporcional al recuadro, parecido al de un bolígrafo en MNIST
   const lector = document.createElement("canvas");
   lector.width = lector.height = 280;
   const lectorCtx = lector.getContext("2d", { willReadFrequently: true });
@@ -245,18 +346,18 @@
     const r = pad.getBoundingClientRect();
     return [(ev.clientX - r.left) * N / r.width, (ev.clientY - r.top) * N / r.height];
   }
-  function trazo(a, b) {
-    ctx.strokeStyle = `rgb(${INK})`; ctx.lineWidth = grosor; ctx.lineCap = "round"; ctx.lineJoin = "round";
+  function trazo(a, b) {   // grosor proporcional al recuadro, parecido al del bolígrafo en cada conjunto
+    ctx.strokeStyle = `rgb(${INK})`; ctx.lineWidth = N / cfg.grosor; ctx.lineCap = "round"; ctx.lineJoin = "round";
     ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
   }
   pad.addEventListener("pointerdown", ev => {
     // un solo puntero a la vez: un segundo dedo o la palma apoyada no deben dibujar
-    if (ev.button !== 0 || (activo !== null && ev.pointerId !== activo)) return;
+    if (!M || ev.button !== 0 || (activo !== null && ev.pointerId !== activo)) return;
     if (ejemplo) borrar();          // dibujar después de un ejemplo empieza un dibujo nuevo
     activo = ev.pointerId; ultimo = punto(ev);
     try { pad.setPointerCapture(ev.pointerId); } catch (e) { /* sin captura el trazo sigue funcionando dentro del recuadro */ }
     trazo(ultimo, ultimo);
-    $("hint").hidden = true;
+    document.querySelector(".hint").hidden = true;
     programar();
     ev.preventDefault();
   });
@@ -278,13 +379,14 @@
   function borrar() {
     ctx.clearRect(0, 0, N, N);
     ejemplo = null;
-    $("hint").hidden = false;
+    document.querySelector(".hint").hidden = false;
     actualizar(false);
   }
   $("clear").addEventListener("click", () => { borrar(); $("announce").textContent = "Dibujo borrado."; });
 
   let ultimoEjemplo = -1;
   $("sample").addEventListener("click", () => {
+    if (!M) return;
     let i;
     do { i = Math.floor(Math.random() * M.ejemplos.length); } while (i === ultimoEjemplo && M.ejemplos.length > 1);
     ultimoEjemplo = i;
@@ -301,7 +403,7 @@
     ctx.clearRect(0, 0, N, N);
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
     ctx.drawImage(tmp, 0, 0, N, N);
-    $("hint").hidden = true;
+    document.querySelector(".hint").hidden = true;
     actualizar(true);
   });
 
@@ -311,13 +413,14 @@
   let ultimaPrediccion = null;
 
   function actualizar(anunciar) {
+    if (!M) return;
     lectorCtx.clearRect(0, 0, 280, 280);
     lectorCtx.imageSmoothingEnabled = true; lectorCtx.imageSmoothingQuality = "high";
     lectorCtx.drawImage(pad, 0, 0, 280, 280);
     const px = lectorCtx.getImageData(0, 0, 280, 280).data;
     const tinta = new Float64Array(280 * 280);
     for (let k = 0; k < tinta.length; k++) tinta[k] = px[4 * k + 3] / 255;
-    const imagen = R.preparar(tinta, 280, 280);
+    const imagen = R.preparar(tinta, 280, 280, M.preparacion);
     pintarVista(imagen);
     if (!imagen) { mostrar(null); ultimaPrediccion = null; return; }
     ultimaPrediccion = R.predecir(M, imagen);
@@ -335,37 +438,49 @@
     seenCtx.putImageData(seenData, 0, 0);
   }
 
+  function pintarRespuesta(j) {
+    const guess = $("guess"), e = etiqueta(j);
+    if (modo === "letras") guess.innerHTML = `${e}<span class="minus">${e.toLowerCase()}</span>`;
+    else guess.textContent = e;
+    guess.classList.remove("empty");
+  }
+
   function mostrar(pred, anunciar) {
     const guess = $("guess"), verdict = $("verdict");
     overlay.replaceChildren();
     if (!pred) {
       guess.textContent = "?"; guess.classList.add("empty");
       verdict.textContent = "Todavía no hay nada que adivinar.";
-      barras.forEach(b => { b.fill.style.width = "0"; b.p.textContent = "–"; b.li.classList.remove("top"); });
+      barras.forEach(b => {
+        b.fill.style.width = "0"; b.p.textContent = "–"; b.li.classList.remove("top");
+        if (cfg.barras !== "todas") b.d.textContent = "·";
+      });
       return;
     }
     const p = pred.probabilidades;
-    const orden = p.map((v, d) => d).sort((a, b) => p[b] - p[a]);
+    const orden = p.map((v, j) => j).sort((a, b) => p[b] - p[a]);
     const [d1, d2] = orden;
-    guess.textContent = d1; guess.classList.remove("empty");
-    // el dígito grande está oculto a los lectores de pantalla, así que el texto lo nombra
-    let texto = `<span class="sr-only">La red dice ${d1}, </span>` + (Math.round(100 * p[d1]) >= 60
+    pintarRespuesta(d1);
+    // la respuesta grande está oculta a los lectores de pantalla, así que el texto la nombra
+    let texto = `<span class="sr-only">La red dice ${etiqueta(d1)}, </span>` + (Math.round(100 * p[d1]) >= 60
       ? `con <strong>${seguridad(p[d1])}</strong> de seguridad`
-      : `pero duda: <strong>${pct(p[d1])}</strong>; su segunda opción es el ${d2} (${pct(p[d2])})`);
+      : `pero duda: <strong>${pct(p[d1])}</strong>; su segunda opción es ${articulo(d2)} (${pct(p[d2])})`);
     if (ejemplo) {
-      texto += `<br>Era un ${ejemplo.etiqueta}: ` +
+      texto += `<br>Era ${articulo(ejemplo.etiqueta)}: ` +
         (ejemplo.etiqueta === d1 ? `<span class="ok">acierta</span>` : `<strong>falla</strong>`);
     }
     verdict.innerHTML = texto;
-    barras.forEach((b, d) => {
-      b.fill.style.width = `${(100 * p[d]).toFixed(1)}%`;
-      b.p.textContent = pct(p[d]);
-      b.li.classList.toggle("top", d === d1);
+    barras.forEach((b, i) => {
+      const j = cfg.barras === "todas" ? i : orden[i];
+      if (cfg.barras !== "todas") b.d.textContent = etiqueta(j);
+      b.fill.style.width = `${(100 * p[j]).toFixed(1)}%`;
+      b.p.textContent = pct(p[j]);
+      b.li.classList.toggle("top", j === d1);
     });
     if ($("show-branches").checked) pintarRamas(pred);
     if (anunciar) {
-      $("announce").textContent = `La red dice ${d1}, con ${seguridad(p[d1])} de seguridad` +
-        (ejemplo ? `. Era un ${ejemplo.etiqueta}.` : ".");
+      $("announce").textContent = `La red dice ${etiqueta(d1)}, con ${seguridad(p[d1])} de seguridad` +
+        (ejemplo ? `. Era ${articulo(ejemplo.etiqueta)}.` : ".");
     }
   }
 
@@ -397,7 +512,8 @@
     if (ev.target.checked && ultimaPrediccion) pintarRamas(ultimaPrediccion);
   });
 
-  actualizar(false);
+  if (!R) { $("missing").textContent = "Falta red.js."; $("missing").hidden = false; $("bench").hidden = true; return; }
+  cambiarModo(new URLSearchParams(location.search).get("modo") === "letras" ? "letras" : "digitos");
 })();
 </script>
 </body>

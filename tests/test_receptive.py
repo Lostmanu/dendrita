@@ -115,6 +115,38 @@ class MnistReaderTest(unittest.TestCase):
         self.assertTrue(0.0 <= Xtr.min() and Xtr.max() <= 1.0)
         self.assertEqual(Xr.dtype, np.uint8)
 
+    def test_emnist_letters_are_untransposed_and_zero_based(self):
+        import gzip
+        import io
+        import tempfile
+        import zipfile
+        from pathlib import Path
+
+        from dendrita.emnist import load_emnist
+
+        normal = np.zeros((28, 28), np.uint8)
+        normal[2, 5:20] = 255                  # una barra horizontal arriba
+        guardada = normal.T.copy()             # EMNIST guarda las imágenes traspuestas
+
+        def idx(cabecera_magica, forma, datos):
+            cab = cabecera_magica.to_bytes(4, "big") + b"".join(n.to_bytes(4, "big") for n in forma)
+            buf = io.BytesIO()
+            with gzip.GzipFile(fileobj=buf, mode="wb") as g:
+                g.write(cab + datos)
+            return buf.getvalue()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with zipfile.ZipFile(Path(tmp) / "gzip.zip", "w") as z:
+                for parte, n in (("train", 3), ("test", 2)):
+                    z.writestr(f"gzip/emnist-letters-{parte}-images-idx3-ubyte.gz",
+                               idx(2051, (n, 28, 28), np.stack([guardada] * n).tobytes()))
+                    z.writestr(f"gzip/emnist-letters-{parte}-labels-idx1-ubyte.gz",
+                               idx(2049, (n,), np.array([1, 26, 2][:n], np.uint8).tobytes()))
+            Xtr, ytr, Xte, yte, etiquetas = load_emnist(directory=tmp, raw=True)
+        np.testing.assert_array_equal(Xtr[0].reshape(28, 28), normal)
+        np.testing.assert_array_equal(ytr, [0, 25, 1])
+        self.assertEqual((etiquetas[0], etiquetas[25]), ("A", "Z"))
+
     def test_corrupt_download_is_rejected_and_deleted(self):
         import io
         import tempfile
