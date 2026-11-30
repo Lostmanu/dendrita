@@ -13,8 +13,10 @@ Durante el entrenamiento cada imagen se desplaza al azar hasta 2 píxeles, para
 que la red no dependa de un centrado perfecto: los dibujos con el ratón nunca
 lo están del todo.
 
-Con --validacion se aparta el último 10 % de los datos de entrenamiento y se
-mide ahí: sirve para elegir el tamaño de la red sin tocar el examen final.
+Con --validacion se aparta al azar (con semilla fija) un 10 % de los datos de
+entrenamiento y se mide ahí: sirve para elegir el tamaño de la red sin tocar el
+examen final. Sin --neuronas, --ramas ni --epocas se usan los valores de la red
+publicada en la página (dígitos: 64 × 16 y 10 épocas; letras: 128 × 24 y 12).
 """
 from __future__ import annotations
 

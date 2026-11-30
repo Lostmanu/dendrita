@@ -141,7 +141,7 @@
       <button type="button" data-modo="digitos" aria-pressed="true">Dígitos</button>
       <button type="button" data-modo="letras" aria-pressed="false">Letras</button>
     </div>
-    <p class="missing" id="missing" hidden></p>
+    <p class="missing" id="missing" role="alert" hidden></p>
     <div class="bench" id="bench">
       <div>
         <p class="panel-head"><span>Tu dibujo</span><small>con el ratón o el dedo</small></p>
@@ -234,20 +234,22 @@
     },
     letras: {
       archivo: "modelo_letras.js", variable: "DENDRITA_LETRAS", titulo: "Dibuja una letra",
-      uno: "una letra", cosas: "letras", hint: "Dibuja una letra de la A a la Z, mayúscula o minúscula.",
+      uno: "una letra", cosas: "letras", hint: "Dibuja una letra de la A a la Z (sin la Ñ), mayúscula o minúscula.",
       muestra: "Probar con una letra del examen", barras: 5, grosor: 12,
       comando: "python demo/make_draw_model.py --conjunto letras",
     },
   };
   let modo = null, M = null, cfg = null;
 
+  const cargas = {};   // una sola carga por archivo, aunque se cambie de modo varias veces seguidas
   function cargarModelo(c) {
     if (window[c.variable]) return Promise.resolve(window[c.variable]);
-    return new Promise((ok, mal) => {
+    return cargas[c.archivo] ||= new Promise((ok, mal) => {
       const s = document.createElement("script");
       s.src = c.archivo;
-      s.onload = () => (window[c.variable] ? ok(window[c.variable]) : mal(new Error("modelo vacío")));
-      s.onerror = () => mal(new Error(`no se pudo cargar ${c.archivo}`));
+      const fallo = msg => { delete cargas[c.archivo]; s.remove(); mal(new Error(msg)); };   // permite reintentar
+      s.onload = () => (window[c.variable] ? ok(window[c.variable]) : fallo("modelo vacío"));
+      s.onerror = () => fallo(`no se pudo cargar ${c.archivo}`);
       document.body.appendChild(s);
     });
   }
@@ -255,6 +257,9 @@
   const etiqueta = j => (M.etiquetas ? M.etiquetas[j] : String(j));
   const nombreConjunto = () => M.nombre_conjunto || "MNIST";
   function articulo(j) { return modo === "letras" ? `una ${etiqueta(j)}` : `un ${etiqueta(j)}`; }
+  // Nombre para leer en voz alta: una «Y» suelta la lee el lector de pantalla como la conjunción.
+  const NOMBRE_HABLADO = { Y: "i griega" };
+  const hablada = j => (modo === "letras" && NOMBRE_HABLADO[etiqueta(j)]) || etiqueta(j);
 
   let peticion = 0;   // gana siempre el último clic, aunque otro modelo termine de cargar después
   async function cambiarModo(nombre) {
@@ -295,15 +300,17 @@
       `de 28 × 28 ${centrado}. Luego lo pasa por la red: ${M.neuronas} neuronas dendríticas con ${M.ramas} ramas cada ` +
       `una. Cada rama mira solo un parche de 4 × 4 píxeles, cada neurona combina lo que ven sus ramas y ` +
       `${M.bout.length} neuronas de salida, una por ${enLetras ? "letra" : "dígito"}, dan la probabilidad final.` +
-      (enLetras ? ` ${nombreConjunto()} junta cada mayúscula con su minúscula en la misma clase, así que la red no las distingue.` : "");
+      (enLetras ? ` ${nombreConjunto()} junta cada mayúscula con su minúscula en la misma clase, así que la red no las ` +
+        "distingue, y solo tiene las 26 letras del alfabeto inglés: no incluye la Ñ." : "");
 
     let falla = `En el examen de ${nombreConjunto()}, con ${miles(nExamen)} ${c.cosas} que no vio al entrenar, acierta ` +
       `${seguridad(M.acierto_examen)}. Con tus dibujos puede fallar más: dibujar con el ` +
-      "ratón o el dedo no se parece del todo a escribir con bolígrafo, y la red solo conoce la letra de las personas que " +
-      `escribieron sus ${c.cosas} de entrenamiento.`;
+      "ratón o el dedo no se parece del todo a escribir con bolígrafo, y la red solo conoce la forma de escribir de las " +
+      `personas que escribieron sus ${c.cosas} de entrenamiento.`;
     if (M.confusiones && M.confusiones.length) {
-      const pares = M.confusiones.slice(0, 3).map(([a, b]) => enLetras ? `la ${a} y la ${b}` : `el ${a} y el ${b}`);
-      falla += ` Lo que más confunde en el examen: ${pares.slice(0, -1).join(", ")} y ${pares.at(-1)}.`;
+      const pares = M.confusiones.slice(0, 3).map(([a, b]) => enLetras ? `la ${a} con la ${b}` : `el ${a} con el ${b}`);
+      const lista = pares.length > 1 ? `${pares.slice(0, -1).join(", ")} y ${pares.at(-1)}` : pares[0];
+      falla += ` Lo que más confunde en el examen: ${lista}.`;
     }
     falla += " Si duda, prueba a dibujar más grande, con trazos continuos y sin salirte del recuadro. No hace falta " +
       "centrarlo: la página lo centra sola.";
@@ -462,7 +469,7 @@
     const [d1, d2] = orden;
     pintarRespuesta(d1);
     // la respuesta grande está oculta a los lectores de pantalla, así que el texto la nombra
-    let texto = `<span class="sr-only">La red dice ${etiqueta(d1)}, </span>` + (Math.round(100 * p[d1]) >= 60
+    let texto = `<span class="sr-only">La red dice ${hablada(d1)}, </span>` + (Math.round(100 * p[d1]) >= 60
       ? `con <strong>${seguridad(p[d1])}</strong> de seguridad`
       : `pero duda: <strong>${pct(p[d1])}</strong>; su segunda opción es ${articulo(d2)} (${pct(p[d2])})`);
     if (ejemplo) {
@@ -479,8 +486,9 @@
     });
     if ($("show-branches").checked) pintarRamas(pred);
     if (anunciar) {
-      $("announce").textContent = `La red dice ${etiqueta(d1)}, con ${seguridad(p[d1])} de seguridad` +
-        (ejemplo ? `. Era ${articulo(ejemplo.etiqueta)}.` : ".");
+      const era = ejemplo ? (modo === "letras" ? `una ${hablada(ejemplo.etiqueta)}` : articulo(ejemplo.etiqueta)) : "";
+      $("announce").textContent = `La red dice ${hablada(d1)}, con ${seguridad(p[d1])} de seguridad` +
+        (ejemplo ? `. Era ${era}.` : ".");
     }
   }
 

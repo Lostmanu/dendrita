@@ -313,9 +313,10 @@ dedo y la red adivina lo que es mientras dibujas. Tiene dos modos:
 | Modo | Datos de entrenamiento | Red | Acierto en el examen |
 |---|---|---|---|
 | Dígitos | MNIST: 60.000 dígitos | 64 neuronas × 16 ramas | 97,3 % (10.000 dígitos) |
-| Letras | EMNIST: 124.800 letras de la A a la Z | 128 neuronas × 24 ramas | 89,4 % (20.800 letras) |
+| Letras | EMNIST: 124.800 letras de la A a la Z (sin Ñ) | 128 neuronas × 24 ramas | 89,4 % (20.800 letras) |
 
-En EMNIST cada clase junta la mayúscula y la minúscula, así que la red de letras no las distingue. Lo que más
+En EMNIST cada clase junta la mayúscula y la minúscula, así que la red de letras no las distingue, y solo están las
+26 letras del alfabeto inglés: no hay Ñ. Lo que más
 confunde en el examen es la I con la L y la G con la Q. El tamaño de la red de letras se eligió comparando tres
 tamaños en un 10 % apartado del entrenamiento, sin tocar el examen.
 
@@ -327,8 +328,11 @@ python demo/make_draw_model.py
 ```
 
 ```powershell
-python demo/make_draw_model.py --conjunto letras --neuronas 128 --ramas 24 --epocas 12
+python demo/make_draw_model.py --conjunto letras
 ```
+
+Sin más opciones, cada comando rehace la red publicada (dígitos: 64 neuronas × 16 ramas, 10 épocas; letras:
+128 × 24, 12 épocas).
 
 El segundo descarga EMNIST del NIST la primera vez (unos 562 MB, a `data/`). Los dos conjuntos preparan sus imágenes
 de forma distinta: en MNIST el dígito ocupa una caja de 20 píxeles y se centra por su centro de masa; en EMNIST la
