@@ -5,7 +5,7 @@ import numpy as np
 
 from dendrita import Tensor, cross_entropy, no_grad
 from dendrita.receptive import (ReceptiveDendriticLayer, SparseLinear, gather_dot, local_fields,
-                                random_fields, sparse_fields)
+                                random_fields, sparse_fields, union_fields)
 from test_autograd import numeric_grads
 
 
@@ -72,6 +72,20 @@ class ReceptiveTest(unittest.TestCase):
         (capa(Tensor(X)) ** 2).sum().backward()
         self.assertEqual(capa.W.grad.shape, (4, 2))
         self.assertEqual(capa.num_params(), 4 * 2 + 4)
+
+
+class UnionFieldsTest(unittest.TestCase):
+    def test_union_matches_dendritic_inputs_and_counts_params(self):
+        fields = np.array([[[0, 1, 2], [2, 3, 4]], [[5, 6, 7], [7, 8, 9]]])
+        live = np.array([[1, 1], [1, 0]])
+        campos, validos = union_fields(fields, live)
+        self.assertEqual(set(campos[0][validos[0] == 1]), {0, 1, 2, 3, 4})
+        self.assertEqual(set(campos[1][validos[1] == 1]), {5, 6, 7})
+        capa = SparseLinear(campos, np.random.default_rng(0), valid=validos)
+        self.assertEqual(capa.num_params(), 5 + 3 + 2)
+        X = np.random.default_rng(1).normal(size=(4, 10))
+        (capa(Tensor(X)) ** 2).sum().backward()
+        self.assertTrue(np.all(capa.W.grad[validos == 0] == 0))
 
 
 class MnistReaderTest(unittest.TestCase):

@@ -122,20 +122,51 @@ class ReceptiveDendriticLayer(DendriticLayer):
 
 
 class SparseLinear(Module):
-    """Capa lineal en la que cada unidad solo ve sus ``fan_in`` entradas."""
+    """Capa lineal en la que cada unidad solo ve sus propias entradas.
 
-    def __init__(self, fields: np.ndarray, rng: np.random.Generator | None = None):
+    ``fields`` es (unidades, F). Si las unidades ven distinto número de entradas,
+    se rellena hasta F y ``valid`` (misma forma, 1/0) marca las entradas reales.
+    """
+
+    def __init__(self, fields: np.ndarray, rng: np.random.Generator | None = None,
+                 valid: np.ndarray | None = None):
         rng = rng or np.random.default_rng()
         U, F = fields.shape
         self.fields = fields.astype(np.int64)
-        self.W = Parameter(rng.normal(size=(U, F)) * np.sqrt(2.0 / F))
+        self.valid = None if valid is None else valid.astype(float)
+        fan = F if valid is None else np.maximum(self.valid.sum(axis=1, keepdims=True), 1.0)
+        W = rng.normal(size=(U, F)) * np.sqrt(2.0 / fan)
+        self.W = Parameter(W if valid is None else W * self.valid)
         self.b = Parameter(np.zeros(U))
 
     def forward(self, x):
-        return gather_dot(x, self.fields, self.W) + self.b
+        W = self.W if self.valid is None else self.W * self.valid
+        return gather_dot(x, self.fields, W) + self.b
+
+    def num_params(self) -> int:
+        entradas = self.W.size if self.valid is None else int(self.valid.sum())
+        return entradas + self.b.size
 
     def __repr__(self):
-        return f"SparseLinear(unidades={self.fields.shape[0]}, entradas por unidad={self.fields.shape[1]})"
+        return f"SparseLinear(unidades={self.fields.shape[0]}, entradas={self.num_params() - self.b.size})"
+
+
+def union_fields(fields: np.ndarray, live: np.ndarray | None = None):
+    """Une los campos de las ramas vivas de cada neurona (sin píxeles repetidos).
+
+    Devuelve ``(campos, válidos)`` rellenados para ``SparseLinear``: la unidad j
+    ve exactamente los mismos píxeles que la neurona dendrítica j.
+    """
+    K = fields.shape[0]
+    live = np.ones(fields.shape[:2], bool) if live is None else live.astype(bool)
+    uniones = [np.unique(fields[j][live[j]]) for j in range(K)]
+    F = max(len(u) for u in uniones)
+    campos = np.zeros((K, F), dtype=np.int64)
+    validos = np.zeros((K, F))
+    for j, u in enumerate(uniones):
+        campos[j, :len(u)] = u
+        validos[j, :len(u)] = 1.0
+    return campos, validos
 
 
 def sparse_fields(units: int, inputs: int = 784, fan_in: int = 16,

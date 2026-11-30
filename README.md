@@ -8,9 +8,10 @@ Escrita desde cero en Python + NumPy: motor de gradientes automáticos propio, s
 >   de 3 vueltas. Pero con el **mismo número de parámetros**, un perceptrón clásico acierta igual o más en las 4
 >   tareas.
 > - **v0.2, MNIST:** cada rama ve solo un parche de 4×4 píxeles. Así la red dendrítica supera con claridad a un
->   perceptrón denso (95,0 % frente a 90,8 % con ~5.000 parámetros), pero un perceptrón disperso *normal* que mira
->   los mismos parches gana a la dendrítica en las 12 comparaciones. Lo que ayuda es mirar parches locales, no las
->   dendritas.
+>   perceptrón denso (95,0 % frente a 90,8 % con ~5.000 parámetros). Pero un perceptrón disperso *normal* con el
+>   mismo tipo de campo (parches 4×4, o 16 píxeles al azar) gana a la dendrítica en las 12 comparaciones semilla a
+>   semilla. Un último control, con la misma anchura y el mismo presupuesto, descarta que la culpa sea del cuello de
+>   botella del soma. Lo que ayuda es mirar parches locales, no las dendritas.
 >
 > Todos los números están abajo, semilla a semilla. Los resultados negativos también cuentan.
 
@@ -134,15 +135,18 @@ Nadie tiene ajuste de hiperparámetros a medida: todos usan Adam con tasa 0,01 y
 
 ### Qué se puede concluir
 
-- **Funciona.** La red crece sola desde unos 150 parámetros hasta 169–201 (según la tarea) y aprende cosas que la red de partida no
-  resuelve (una red clásica de 8+8 neuronas, 114 parámetros, se queda en el 87 % en las espirales de 3 vueltas).
-  Cada brote preserva exactamente lo que la red calcula; los tests lo comprueban.
+- **Funciona.** La red crece sola desde unos 150 parámetros hasta 169–201 (según la tarea) y aprende cosas que la
+  red de partida no resuelve. En la demo de las espirales de 3 vueltas, la red de partida (146 parámetros, una rama
+  por neurona) se estanca en torno al 92–93 % en test antes del primer brote; al terminar, con 184 parámetros, llega
+  al 99,8 %. Cada brote preserva exactamente lo que la red calcula; los tests lo comprueban.
 - **No es más eficiente que una red clásica.** Con los mismos parámetros, el MLP gana en las 4 tareas: la Dendrita
   solo gana en 2 de 20 ejecuciones.
 - **No está demostrado que crecer ayude.** Crecer gana a entrenar la estructura final desde cero en 10 de 20
-  ejecuciones, y las diferencias de media son menores que la variación entre semillas. En los anillos pierde las 5.
+  ejecuciones. En las espirales y el tablero las diferencias de media son menores que la variación entre semillas,
+  pero en los anillos crecer queda 2,2 puntos por debajo (94,5 % frente a 96,8 %), más que esa variación, y no gana
+  ninguna de las 5 semillas (pierde 4 y empata 1).
 - **Las dendritas multiplicativas no ayudan.** Rinden menos que el soma aditivo, crecen más (250–320 parámetros) y
-  el MLP del mismo tamaño gana en 19 de 20 ejecuciones. Lo único llamativo: en el tablero, crecer sí gana a la
+  el MLP del mismo tamaño gana en 17 de 20 ejecuciones (hay 2 empates y la Dendrita solo gana 1). Lo único llamativo: en el tablero, crecer sí gana a la
   estructura fija las 5 veces (83,8 % frente a 78,4 %).
 - **Por qué, probablemente:** cada rama ve *todas* las entradas, así que una capa dendrítica es en el fondo un
   perceptrón reordenado, sin ninguna ventaja estructural. Chavlis y Poirazi (2025) obtienen redes dendríticas mucho
@@ -224,17 +228,65 @@ solo se usa al final.
 
 - **Ver solo un trozo de la entrada ayuda muchísimo.** Con ~5.000 parámetros, pasar de un perceptrón denso
   (90,8 %) a unidades que ven 16 píxeles sube al 94,7 % si son píxeles al azar y al 96,0 % si son parches.
-- **Las dendritas no añaden nada encima.** Con las mismas entradas, el perceptrón disperso gana a la red dendrítica
-  en los dos tamaños y con los dos tipos de campo: 12 de 12 comparaciones semilla a semilla.
-- **La primera impresión engañaba.** Sin el último control, la dendrítica con parches parecía ganar a todos (95,0 %
-  frente al 94,7 % del MLP disperso al azar). Pero esa ventaja venía de los parches, no de las dendritas.
+- **Las dendritas no añaden nada encima.** Con el mismo tipo de campo (parches 4×4 o 16 píxeles al azar, aunque
+  cada modelo sortea los suyos y en distinto número), el perceptrón disperso gana a la red dendrítica en los dos
+  tamaños y con los dos tipos de campo: 12 de 12 comparaciones semilla a semilla.
+- **La primera impresión engañaba.** Sin el MLP disperso con parches 4×4, la dendrítica con parches parecía ganar a
+  todos (95,0 % frente al 94,7 % del MLP disperso al azar). Pero esa ventaja venía de los parches, no de las
+  dendritas.
 - **Esto no refuta a Chavlis y Poirazi.** Su arquitectura y su entrenamiento son distintos, y ellos mismos atribuyen
   buena parte de la ganancia a la conectividad dispersa y estructurada. Solo dice que *esta* implementación no
-  muestra ventaja dendrítica. Una diferencia que puede pesar: aquí las ramas se resumen en solo K somas (32 o 64)
-  antes de la capa de salida, y eso es un cuello de botella que el MLP disperso no tiene.
+  muestra ventaja dendrítica.
 
 Los tiempos de la tabla por semilla varían mucho porque el equipo estaba ocupado con otros procesos; no son una
 medida de velocidad.
+
+### Último control: ¿pierde la dendrítica por el cuello de botella del soma?
+
+Arriba, la red dendrítica resume todas sus ramas en solo 32 somas antes de la capa de salida, mientras que el MLP
+disperso entrega 184 activaciones al clasificador. Quizá la dendrítica pierde por eso. Para comprobarlo
+(`python benchmarks/mnist_bottleneck.py`), con ~5.000 parámetros, se comparan las dos arquitecturas con el **mismo
+número de unidades antes de la salida**, 32 y 64, con las mismas semillas:
+
+- **Dendrítica**: las mismas ramas de parches 4×4, repartidas entre 32 somas (8 ramas cada uno) o 64 (3 o 4).
+- **MLP disperso, mismos píxeles**: la unidad j ve exactamente los píxeles de la neurona dendrítica j (la unión de
+  sus parches), sin dendritas. Tiene menos parámetros, porque los parches se solapan y no hay sesgo ni ganancia por
+  rama.
+- **MLP disperso, mismo presupuesto**: como el anterior, pero con parches cercanos extra hasta igualar *exactamente*
+  los parámetros de cada neurona dendrítica.
+
+**Criterio, fijado antes de ejecutar:** si al pasar de 32 a 64 unidades la dendrítica mejora más que el MLP en todas
+las semillas, el cuello de botella gana peso y se repite con ~19.000 parámetros. Si no, se cierra la v0.2.
+
+### Cuello de botella · presupuesto pequeño · 3 semillas · 10 épocas
+
+| Modelo | Unidades antes de la salida | Parámetros | Acierto en test |
+|---|---|---|---|
+| Dendrítica | 32 | 4970 | 94.99 ± 0.22 % |
+| Dendrítica | 64 | 4962 | 95.30 ± 0.28 % |
+| MLP disperso, mismos píxeles por unidad | 32 | 3167 | 94.45 ± 0.13 % |
+| MLP disperso, mismos píxeles por unidad | 64 | 3969 | 95.95 ± 0.27 % |
+| MLP disperso, mismo presupuesto por unidad | 32 | 4970 | 95.52 ± 0.10 % |
+| MLP disperso, mismo presupuesto por unidad | 64 | 4962 | 96.38 ± 0.07 % |
+| Referencia: MLP disperso, una unidad por parche | 184 | 4978 | 96.00 ± 0.13 % |
+
+Mejora al pasar de 32 a 64 unidades antes de la salida, por semilla (puntos porcentuales de acierto en test):
+
+| Semilla | Dendrítica | MLP, mismos píxeles | MLP, mismo presupuesto | ¿Mejora más la dendrítica que ambos MLP? | Referencia |
+|---|---|---|---|---|---|
+| 0 | 95.12 → 95.69 % (+0.57) | +1.42 | +0.93 | no | 95.90 % |
+| 1 | 95.17 → 95.15 % (-0.02) | +1.76 | +0.91 | no | 96.18 % |
+| 2 | 94.67 → 95.06 % (+0.39) | +1.32 | +0.72 | no | 95.91 % |
+
+- **No se cumple el criterio en ninguna semilla.** Con el doble de somas, la dendrítica mejora +0,31 puntos de
+  media; los MLP mejoran entre +0,85 y +1,50. Darle más salidas ayuda a todos, pero a la dendrítica es a la que menos.
+- **Con la misma anchura y el mismo presupuesto, gana el MLP**: 95,5 % frente a 95,0 % con 32 unidades y 96,4 %
+  frente a 95,3 % con 64.
+- **El único duelo que gana la dendrítica** es contra el MLP de 32 unidades con los mismos píxeles (95,0 % frente a
+  94,5 %). Pero ahí la dendrítica tiene un 56 % más de parámetros (4.970 frente a 3.190 de media).
+
+**Conclusión de la v0.2:** en esta implementación, las dendritas no explican ninguna ventaja. Lo que funciona es
+que cada unidad vea un trozo local de la imagen. Con esto se cierra la v0.2.
 
 ## Demo visual
 
@@ -243,9 +295,11 @@ python demo/make_demo.py
 python -m http.server 8000 --directory demo
 ```
 
-Abre <http://localhost:8000> y verás, época a época, la frontera de decisión de Dendrita junto a la de una red
-clásica con los mismos parámetros, las ramas brotando en el diagrama y la curva de pérdida con cada brote (▲) y cada
-poda (▼). También puedes abrir `demo/index.html` directamente con doble clic.
+Abre <http://localhost:8000> y verás cómo avanza el entrenamiento: la frontera de decisión de Dendrita junto a la de
+una red clásica con los mismos parámetros (una instantánea cada 25 épocas), las ramas brotando en el diagrama y la
+curva de pérdida con cada brote (▲) y cada poda (▼). Con la semilla por defecto la red solo brota (8 brotes, ninguna
+poda), así que no verás ningún ▼; prueba otras semillas con `python demo/make_demo.py --seed N`. También puedes abrir
+`demo/index.html` directamente con doble clic.
 
 ## Uso
 
@@ -316,8 +370,6 @@ tómalo como un experimento abierto, no como un resultado establecido.
 
 ## Próximos pasos
 
-- **Quitar el cuello de botella del soma**: probar más somas con menos ramas cada uno, para ver si la desventaja
-  dendrítica en MNIST viene de ahí.
 - **Llevar el jardinero a donde sí hay ventaja**: hacer que un perceptrón disperso con parches decida dónde mirar
   (qué parches nacen y cuáles se podan) con presupuesto fijo, al estilo RigL. El criterio de brote ya existe.
 - Acelerar el motor (float32, fusionar operaciones) o portar las capas a PyTorch para escalar.
