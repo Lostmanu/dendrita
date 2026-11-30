@@ -1,0 +1,232 @@
+# Dendrita 🌿
+
+**Una red neuronal cuyas neuronas hacen brotar ramas (dendritas) donde se equivocan, y podan las que sobran.**
+Escrita desde cero en Python + NumPy: motor de gradientes automáticos propio, sin PyTorch ni TensorFlow.
+
+> **Estado (v0.1): funciona, pero no supera a una red clásica.** La red empieza con neuronas de una sola rama,
+> crece sola y llega al 98,9 % en unas espirales de 3 vueltas. Pero con el **mismo número de parámetros**, un
+> perceptrón clásico acierta igual o más en las 4 tareas probadas. Abajo están todos los números, semilla a semilla,
+> y la pista más prometedora para la v0.2.
+
+---
+
+## La idea
+
+Las neuronas artificiales clásicas son muy simples: suman sus entradas y aplican una función. Las neuronas reales
+no funcionan así. Sus **dendritas** forman ramas que procesan las señales por separado y de forma no lineal antes
+de que lleguen al cuerpo de la célula (el soma). Poirazi, Brannon y Mel (2003) mostraron que una sola neurona
+piramidal se comporta como **una red de dos capas**.
+
+Dendrita lleva esa idea a una red entrenable y le añade algo que las redes normales no tienen: **la forma de la red
+no está fijada de antemano**.
+
+```
+rama b de la neurona j:        h_jb = tanh(w_jb · x + c_jb)
+
+soma aditivo:                  y_j = tanh( Σ_b g_jb · h_jb + b_j )
+soma multiplicativo:           y_j = tanh( s_j · Π_b (1 + g_jb · h_jb) + b_j )
+```
+
+1. **Todas las neuronas empiezan con una sola rama.** Al principio es una red pequeña y normal.
+2. **El jardinero vigila el entrenamiento.** Cuando la pérdida deja de bajar (una meseta), calcula para cada
+   neurona cuánto bajaría el error una rama nueva: con ganancia inicial `g = 0`, la derivada de la pérdida respecto a
+   `g` es `∂L/∂g = Σᵢ eᵢ · hᵢ`, donde `e` es la señal de error que llega al soma. Prueba muchas ramas candidatas
+   (direcciones al azar y la dirección del propio gradiente) y hace brotar las que más prometen.
+3. **Crecer nunca rompe nada.** La rama nace con `g = 0`, así que justo después del brote la red calcula
+   exactamente lo mismo que antes. Después el entrenamiento decide cuánto debe pesar.
+4. **Poda.** Las ramas que apenas aportan se eliminan y su efecto medio pasa al sesgo (o a la escala) de la
+   neurona, así que podar casi no cambia la salida.
+
+En el modo **multiplicativo**, cada rama es un factor `(1 + g·h)`. Una rama nueva con `g = 0` vale 1 y tampoco cambia
+nada. Al multiplicar ramas, la neurona puede detectar *coincidencias* («esto Y aquello»), algo que con sumas
+necesita varias neuronas. Sobre el papel prometía; en la práctica salió peor (ver resultados).
+
+## Resultados
+
+`python benchmarks/compare.py --seeds 5` compara, con los mismos datos de entrenamiento y test en cada semilla:
+
+- **Dendrita (crece)**: 2 capas de 8 neuronas dendríticas que empiezan con 1 rama cada una; el jardinero decide.
+- **MLP, mismos parámetros**: un perceptrón clásico de dos capas ocultas con el ancho que iguala los parámetros
+  finales de la Dendrita. Ojo: esto **favorece al MLP**, porque le regalamos el tamaño justo que la Dendrita tuvo que
+  descubrir.
+- **Misma estructura, sin crecer**: la forma final de la Dendrita (mismas ramas por neurona) entrenada desde cero.
+  Sirve para saber si lo que ayuda es crecer o la arquitectura.
+
+Nadie tiene ajuste de hiperparámetros a medida: todos usan Adam con tasa 0,01 y 3000 épocas.
+
+### Soma aditivo · 5 semillas · 3000 épocas · acierto en test (media ± desviación)
+
+| Tarea | Dendrita (crece) | MLP, mismos parámetros | Misma estructura, sin crecer | Parámetros (Dendrita / MLP) | Dendrita > MLP | Crecer > sin crecer |
+|---|---|---|---|---|---|---|
+| Espirales (3 vueltas) | 98.9 ± 1.1 % | 99.7 ± 0.3 % | 98.3 ± 1.5 % | 187 / 189 | 1 de 5 | 3 de 5 |
+| Espirales (3 clases) | 99.4 ± 0.4 % | 99.8 ± 0.1 % | 97.6 ± 3.5 % | 169 / 173 | 0 de 5 | 3 de 5 |
+| Tablero 6×6 | 85.0 ± 3.5 % | 90.4 ± 2.1 % | 84.5 ± 3.2 % | 201 / 201 | 0 de 5 | 4 de 5 |
+| Anillos (5) | 94.5 ± 1.9 % | 97.2 ± 1.1 % | 96.8 ± 0.6 % | 183 / 184 | 1 de 5 | 0 de 5 |
+
+<details><summary>Resultados por semilla</summary>
+
+| Tarea | Semilla | Dendrita (crece) | MLP, mismos parámetros | Sin crecer | Parámetros (Dendrita / MLP) | Brotes / podas | Ramas por neurona al final |
+|---|---|---|---|---|---|---|---|
+| Espirales (3 vueltas) | 0 | 99.8 % | 100.0 % (ancho 11) | 95.8 % | 184 / 189 | 8 / 0 | 1-1-1-3-1-5-2-1 · 1-1-1-2-1-1-1-1 |
+| Espirales (3 vueltas) | 1 | 99.6 % | 99.1 % (ancho 11) | 97.3 % | 188 / 189 | 6 / 0 | 1-2-1-1-1-1-3-1 · 3-2-1-1-1-1-1-1 |
+| Espirales (3 vueltas) | 2 | 98.4 % | 100.0 % (ancho 12) | 99.6 % | 218 / 218 | 18 / 3 | 6-2-1-2-2-2-1-5 · 1-1-1-1-1-2-1-2 |
+| Espirales (3 vueltas) | 3 | 99.8 % | 99.8 % (ancho 10) | 98.9 % | 162 / 162 | 4 / 0 | 1-2-3-2-1-1-1-1 · 1-1-1-1-1-1-1-1 |
+| Espirales (3 vueltas) | 4 | 96.9 % | 99.6 % (ancho 11) | 99.8 % | 184 / 189 | 8 / 0 | 1-1-5-1-1-1-1-4 · 1-1-2-1-1-1-1-1 |
+| Espirales (3 clases) | 0 | 99.3 % | 99.8 % (ancho 10) | 90.7 % | 163 / 173 | 2 / 0 | 2-1-1-1-1-1-2-1 · 1-1-1-1-1-1-1-1 |
+| Espirales (3 clases) | 1 | 99.1 % | 99.8 % (ancho 10) | 98.9 % | 163 / 173 | 2 / 0 | 1-1-2-1-1-2-1-1 · 1-1-1-1-1-1-1-1 |
+| Espirales (3 clases) | 2 | 100.0 % | 100.0 % (ancho 10) | 98.9 % | 171 / 173 | 4 / 0 | 1-3-1-1-1-1-2-2 · 1-1-1-1-1-1-1-1 |
+| Espirales (3 clases) | 3 | 98.9 % | 99.6 % (ancho 10) | 99.8 % | 179 / 173 | 6 / 0 | 4-1-1-1-2-3-1-1 · 1-1-1-1-1-1-1-1 |
+| Espirales (3 clases) | 4 | 99.8 % | 99.8 % (ancho 10) | 100.0 % | 171 / 173 | 4 / 0 | 2-2-1-1-1-1-1-3 · 1-1-1-1-1-1-1-1 |
+| Tablero 6×6 | 0 | 86.7 % | 89.3 % (ancho 12) | 86.0 % | 212 / 218 | 24 / 12 | 5-4-1-2-1-2-1-1 · 1-1-2-3-1-1-1-1 |
+| Tablero 6×6 | 1 | 90.0 % | 91.3 % (ancho 12) | 85.6 % | 210 / 218 | 28 / 15 | 6-1-2-1-6-1-1-1 · 2-2-1-1-1-1-1-1 |
+| Tablero 6×6 | 2 | 84.7 % | 91.8 % (ancho 11) | 78.9 % | 198 / 189 | 88 / 78 | 4-1-2-1-5-1-1-1 · 1-1-1-1-1-2-1-2 |
+| Tablero 6×6 | 3 | 79.1 % | 86.9 % (ancho 11) | 88.4 % | 190 / 189 | 96 / 88 | 1-4-2-1-1-1-2-2 · 1-2-1-1-1-1-1-2 |
+| Tablero 6×6 | 4 | 84.4 % | 92.7 % (ancho 11) | 83.8 % | 194 / 189 | 48 / 36 | 1-1-7-1-1-1-7-1 · 1-1-1-1-1-1-1-1 |
+| Anillos (5) | 0 | 94.7 % | 97.6 % (ancho 10) | 97.3 % | 158 / 162 | 4 / 1 | 1-2-2-1-1-1-1-2 · 1-1-1-1-1-1-1-1 |
+| Anillos (5) | 1 | 96.4 % | 95.1 % (ancho 10) | 97.1 % | 154 / 162 | 2 / 0 | 1-1-1-1-2-1-1-2 · 1-1-1-1-1-1-1-1 |
+| Anillos (5) | 2 | 95.8 % | 97.8 % (ancho 11) | 95.8 % | 194 / 189 | 22 / 13 | 1-1-3-3-2-1-3-1 · 1-1-1-1-1-2-1-2 |
+| Anillos (5) | 3 | 94.9 % | 97.6 % (ancho 11) | 97.3 % | 178 / 189 | 12 / 4 | 3-1-1-3-1-1-3-3 · 1-1-1-1-1-1-1-1 |
+| Anillos (5) | 4 | 90.9 % | 98.0 % (ancho 12) | 96.2 % | 230 / 218 | 56 / 35 | 4-1-7-4-1-1-3-8 · 1-1-1-1-1-1-1-1 |
+
+</details>
+
+### Soma multiplicativo · 5 semillas · 3000 épocas · acierto en test (media ± desviación)
+
+| Tarea | Dendrita (crece) | MLP, mismos parámetros | Misma estructura, sin crecer | Parámetros (Dendrita / MLP) | Dendrita > MLP | Crecer > sin crecer |
+|---|---|---|---|---|---|---|
+| Espirales (3 vueltas) | 93.3 ± 6.3 % | 99.8 ± 0.2 % | 94.4 ± 3.1 % | 248 / 258 | 0 de 5 | 2 de 5 |
+| Espirales (3 clases) | 99.1 ± 0.7 % | 99.8 ± 0.1 % | 99.0 ± 0.6 % | 266 / 264 | 0 de 5 | 2 de 5 |
+| Tablero 6×6 | 83.8 ± 3.4 % | 91.3 ± 3.1 % | 78.4 ± 2.6 % | 321 / 317 | 1 de 5 | 5 de 5 |
+| Anillos (5) | 94.5 ± 0.9 % | 97.8 ± 0.3 % | 92.5 ± 3.7 % | 251 / 250 | 0 de 5 | 3 de 5 |
+
+<details><summary>Resultados por semilla</summary>
+
+| Tarea | Semilla | Dendrita (crece) | MLP, mismos parámetros | Sin crecer | Parámetros (Dendrita / MLP) | Brotes / podas | Ramas por neurona al final |
+|---|---|---|---|---|---|---|---|
+| Espirales (3 vueltas) | 0 | 88.7 % | 100.0 % (ancho 16) | 94.2 % | 346 / 354 | 56 / 13 | 8-8-8-6-4-8-4-3 · 1-1-2-1-1-2-1-1 |
+| Espirales (3 vueltas) | 1 | 98.2 % | 99.6 % (ancho 12) | 99.6 % | 212 / 218 | 8 / 0 | 2-1-1-1-3-1-2-2 · 2-3-1-1-1-1-1-1 |
+| Espirales (3 vueltas) | 2 | 96.7 % | 100.0 % (ancho 12) | 95.1 % | 210 / 218 | 10 / 1 | 1-1-2-4-1-2-1-3 · 1-1-1-1-1-2-1-2 |
+| Espirales (3 vueltas) | 3 | 83.3 % | 99.6 % (ancho 14) | 90.4 % | 270 / 282 | 20 / 2 | 1-6-1-1-3-1-6-1 · 1-2-1-1-1-1-1-6 |
+| Espirales (3 vueltas) | 4 | 99.8 % | 99.8 % (ancho 12) | 92.4 % | 204 / 218 | 6 / 0 | 1-1-1-1-1-2-1-3 · 1-1-1-1-1-1-4-1 |
+| Espirales (3 clases) | 0 | 99.1 % | 99.8 % (ancho 11) | 99.1 % | 199 / 201 | 8 / 1 | 1-1-1-3-1-2-1-5 · 1-1-1-1-1-1-1-1 |
+| Espirales (3 clases) | 1 | 99.8 % | 99.8 % (ancho 14) | 99.1 % | 309 / 297 | 28 / 1 | 2-1-1-6-3-6-5-6 · 1-1-1-1-1-1-1-6 |
+| Espirales (3 clases) | 2 | 99.8 % | 100.0 % (ancho 13) | 100.0 % | 251 / 263 | 20 / 0 | 1-6-1-8-3-3-1-5 · 1-1-1-1-1-1-1-1 |
+| Espirales (3 clases) | 3 | 97.8 % | 99.8 % (ancho 14) | 98.7 % | 309 / 297 | 36 / 6 | 1-2-4-2-8-8-5-5 · 1-1-1-1-1-1-2-3 |
+| Espirales (3 clases) | 4 | 99.1 % | 99.8 % (ancho 13) | 98.2 % | 261 / 263 | 24 / 3 | 2-3-1-8-2-8-3-1 · 1-1-1-1-2-1-1-1 |
+| Tablero 6×6 | 0 | 80.9 % | 93.3 % (ancho 15) | 76.4 % | 334 / 317 | 64 / 27 | 2-8-5-8-4-2-4-8 · 1-1-1-2-1-2-2-2 |
+| Tablero 6×6 | 1 | 80.9 % | 90.9 % (ancho 15) | 78.0 % | 312 / 317 | 52 / 19 | 6-8-2-5-8-7-1-1 · 3-2-1-1-1-1-1-1 |
+| Tablero 6×6 | 2 | 83.1 % | 91.3 % (ancho 15) | 75.1 % | 334 / 317 | 50 / 10 | 8-4-8-8-8-1-7-2 · 1-1-1-2-1-1-2-1 |
+| Tablero 6×6 | 3 | 83.8 % | 95.1 % (ancho 16) | 80.7 % | 344 / 354 | 56 / 18 | 4-2-1-4-7-7-8-8 · 1-3-1-1-1-1-1-4 |
+| Tablero 6×6 | 4 | 90.2 % | 85.8 % (ancho 14) | 82.0 % | 282 / 282 | 36 / 9 | 4-8-1-1-4-1-8-6 · 1-1-2-1-1-1-2-1 |
+| Anillos (5) | 0 | 93.8 % | 97.3 % (ancho 15) | 88.9 % | 322 / 317 | 54 / 17 | 8-6-8-3-8-2-3-5 · 1-1-2-1-1-2-1-1 |
+| Anillos (5) | 1 | 95.3 % | 97.8 % (ancho 12) | 97.1 % | 206 / 218 | 8 / 0 | 2-2-1-1-4-1-2-1 · 1-2-1-1-1-2-1-1 |
+| Anillos (5) | 2 | 94.7 % | 98.0 % (ancho 13) | 87.8 % | 254 / 249 | 24 / 4 | 6-2-7-2-4-3-1-1 · 1-1-1-2-1-1-2-1 |
+| Anillos (5) | 3 | 93.1 % | 98.0 % (ancho 13) | 95.8 % | 242 / 249 | 18 / 1 | 1-6-3-1-2-3-6-1 · 1-2-1-1-1-1-1-2 |
+| Anillos (5) | 4 | 95.6 % | 98.0 % (ancho 12) | 92.9 % | 232 / 218 | 22 / 6 | 6-1-2-1-3-1-6-3 · 1-1-1-1-1-1-2-1 |
+
+</details>
+
+### Qué se puede concluir
+
+- **Funciona.** La red crece sola desde unos 150 parámetros hasta 169–201 (según la tarea) y aprende cosas que la red de partida no
+  resuelve (una red clásica de 8+8 neuronas, 114 parámetros, se queda en el 87 % en las espirales de 3 vueltas).
+  Cada brote preserva exactamente lo que la red calcula; los tests lo comprueban.
+- **No es más eficiente que una red clásica.** Con los mismos parámetros, el MLP gana en las 4 tareas: la Dendrita
+  solo gana en 2 de 20 ejecuciones.
+- **No está demostrado que crecer ayude.** Crecer gana a entrenar la estructura final desde cero en 10 de 20
+  ejecuciones, y las diferencias de media son menores que la variación entre semillas. En los anillos pierde las 5.
+- **Las dendritas multiplicativas no ayudan.** Rinden menos que el soma aditivo, crecen más (250–320 parámetros) y
+  el MLP del mismo tamaño gana en 19 de 20 ejecuciones. Lo único llamativo: en el tablero, crecer sí gana a la
+  estructura fija las 5 veces (83,8 % frente a 78,4 %).
+- **Por qué, probablemente:** cada rama ve *todas* las entradas, así que una capa dendrítica es en el fondo un
+  perceptrón reordenado, sin ninguna ventaja estructural. Chavlis y Poirazi (2025) obtienen redes dendríticas mucho
+  más eficientes que las clásicas en imágenes precisamente porque cada dendrita ve solo un trozo de la entrada (por
+  ejemplo un parche de 4×4 píxeles), y atribuyen la ganancia sobre todo a esa conectividad dispersa y estructurada.
+  Con 2 entradas (x, y) no hay nada que estructurar. Esa es la hipótesis de la v0.2.
+
+## Demo visual
+
+```powershell
+python demo/make_demo.py
+python -m http.server 8000 --directory demo
+```
+
+Abre <http://localhost:8000> y verás, época a época, la frontera de decisión de Dendrita junto a la de una red
+clásica con los mismos parámetros, las ramas brotando en el diagrama y la curva de pérdida con cada brote (▲) y cada
+poda (▼). También puedes abrir `demo/index.html` directamente con doble clic.
+
+## Uso
+
+```python
+from dendrita import Adam, Gardener, dendritic_net, fit, accuracy
+from dendrita.data import spirals, train_test_split
+
+X, y = spirals(1500, turns=3.0, noise=0.08, seed=0)
+Xtr, ytr, Xte, yte = train_test_split(X, y, seed=0)
+
+net = dendritic_net([2, 8, 8, 2], seed=0)            # 1 rama por neurona al empezar
+opt = Adam(net.parameters(), lr=0.01)
+jardinero = Gardener(net, opt, patience=40, sprouts=2)
+
+fit(net, Xtr, ytr, epochs=3000, gardener=jardinero, verbose=500)
+print(accuracy(net, Xte, yte), net.num_params())
+print(net)                                            # ramas por neurona de cada capa
+```
+
+Ejemplo completo: `python examples/quickstart.py`.
+
+## Qué hay dentro
+
+| Archivo | Qué hace |
+|---|---|
+| `dendrita/tensor.py` | Motor autograd en modo inverso: suma, producto, matmul, tanh, logsumexp, producto por ejes… |
+| `dendrita/nn.py` | `Linear`, `mlp()`, y la capa `DendriticLayer` (soma aditivo o multiplicativo) |
+| `dendrita/growth.py` | El `Gardener`: detección de mesetas, brote guiado por gradiente y poda |
+| `dendrita/optim.py` | `SGD` y `Adam`, que toleran que los parámetros cambien de tamaño al crecer |
+| `dendrita/data.py` | Conjuntos 2D sintéticos: espirales, tablero, anillos, lunas |
+| `benchmarks/compare.py` | Comparación justa contra un MLP con el mismo número de parámetros |
+| `demo/` | Visualización interactiva del entrenamiento |
+| `tests/` | Comprobación de cada gradiente contra diferencias finitas, crecimiento y poda |
+
+```powershell
+python -m unittest discover -s tests -v
+python benchmarks/compare.py --seeds 5
+python benchmarks/compare.py --seeds 5 --combine prod
+```
+
+Solo necesita `numpy`.
+
+## Qué es nuevo y qué no
+
+Ninguna pieza sale de la nada, y es mejor decirlo:
+
+- **Neuronas con dendritas no lineales**: Poirazi, Brannon y Mel, *Pyramidal neuron as two-layer neural network*
+  (Neuron, 2003); redes dendríticas artificiales y unidades *maxout* (Goodfellow et al., 2013).
+- **Unidades multiplicativas**: las unidades *sigma-pi* y las redes de orden superior (Rumelhart, Hinton y McClelland,
+  1986; Durbin y Rumelhart, 1989).
+- **Redes que crecen y se podan**: Cascade-Correlation (Fahlman y Lebiere, 1990), NEAT (Stanley y Miikkulainen,
+  2002), Net2Net (Chen et al., 2016), [NeST](https://arxiv.org/abs/1711.02017) (Dai, Yin y Jha, 2017), que hace crecer
+  conexiones y neuronas guiándose por el gradiente y luego poda, y GradMax (Evci et al., 2022).
+- **El criterio de brote**: [RigL](https://proceedings.mlr.press/v119/evci20a.html) (Evci et al., ICML 2020)
+  redistribuye conexiones durante el entrenamiento con un número fijo de pesos activos y decide qué conexión nace
+  mirando el gradiente de pesos que valen cero. Es esencialmente el mismo criterio que usa el jardinero.
+- **Dendritas con entradas estructuradas**: [Chavlis y Poirazi, *Dendrites endow artificial neural networks with
+  accurate, robust and parameter-efficient learning*](https://pmc.ncbi.nlm.nih.gov/articles/PMC11754790/) (Nature
+  Communications, 2025).
+
+Lo que añade Dendrita es modesto: aplica ese criterio de crecimiento **dentro de cada neurona** (ramas, no neuronas
+ni conexiones sueltas), cada brote **preserva exactamente la función** (también con soma multiplicativo), y la poda
+traslada el efecto de la rama al sesgo o a la escala. No he hecho una revisión bibliográfica exhaustiva, así que
+tómalo como un experimento abierto, no como un resultado establecido.
+
+## Próximos pasos
+
+- **v0.2 (en curso):** ramas que solo ven un parche de la imagen, en MNIST, comparadas con un perceptrón denso y con
+  uno disperso al azar del mismo tamaño. Ese segundo control importa: Chavlis y Poirazi encuentran que las redes
+  dispersas al azar se acercan bastante a las dendríticas.
+- Comparar con presupuesto fijo de parámetros activos, al estilo RigL (el `Gardener` ya acepta `max_params`).
+- Acelerar el motor (float32, fusionar operaciones) o portar las capas a PyTorch para escalar.
+
+## Licencia
+
+MIT.
