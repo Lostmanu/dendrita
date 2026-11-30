@@ -323,7 +323,19 @@ print(accuracy(net, Xte, yte), net.num_params())
 print(net)                                            # ramas por neurona de cada capa
 ```
 
-Ejemplo completo: `python examples/quickstart.py`.
+Ejemplo completo: `python examples/quickstart.py` (unos 5 segundos).
+
+### Con dígitos escritos a mano (MNIST)
+
+```powershell
+python examples/mnist.py
+```
+
+La primera vez descarga MNIST (unos 11,6 MB) en `data/` y comprueba que los archivos son los oficiales. Entrena una
+capa de 64 neuronas dendríticas, cada una con 16 ramas que miran parches de 4×4 píxeles. En cada época muestra el
+acierto en un examen con 10.000 imágenes que la red no ha visto. Con los valores por defecto (5 épocas) tarda
+alrededor de un minuto y llega a un 97 % de acierto. Al final dibuja en la terminal algunos dígitos del examen con lo
+que la red dice que son. Se puede ajustar con `--epocas`, `--neuronas`, `--ramas` y `--semilla`.
 
 ## Qué hay dentro
 

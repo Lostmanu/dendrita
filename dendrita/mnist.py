@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import shutil
 import urllib.request
 from pathlib import Path
 
@@ -26,17 +27,31 @@ def _md5(path: Path) -> str:
     return hashlib.md5(path.read_bytes()).hexdigest()
 
 
-def download(directory: Path = DEFAULT_DIR) -> None:
+def download(directory: Path = DEFAULT_DIR, timeout: float = 60.0) -> None:
+    """Baja los archivos que falten o estén dañados.
+
+    Cada archivo se escribe primero como ``.part`` y solo recibe su nombre final si
+    su MD5 es el oficial, así que una descarga cortada nunca deja un archivo roto.
+    Los fallos de red (sin conexión, error HTTP, tiempo agotado) y un MD5
+    incorrecto se lanzan como ``OSError``.
+    """
+    directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     for nombre, md5 in FILES.values():
         destino = directory / nombre
         if destino.exists() and _md5(destino) == md5:
             continue
         print(f"descargando {nombre}…")
-        urllib.request.urlretrieve(MIRROR + nombre, destino)
-        if _md5(destino) != md5:
-            destino.unlink()
-            raise IOError(f"MD5 incorrecto en {nombre}: descarga corrupta")
+        parcial = destino.with_name(nombre + ".part")
+        try:
+            with urllib.request.urlopen(MIRROR + nombre, timeout=timeout) as respuesta, open(parcial, "wb") as f:
+                shutil.copyfileobj(respuesta, f)
+            if _md5(parcial) != md5:
+                raise OSError(f"MD5 incorrecto en {nombre}: descarga corrupta")
+            parcial.replace(destino)
+        finally:
+            if parcial.exists():
+                parcial.unlink()
 
 
 def _read_idx(path: Path) -> np.ndarray:

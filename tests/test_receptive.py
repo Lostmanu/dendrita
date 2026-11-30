@@ -115,6 +115,34 @@ class MnistReaderTest(unittest.TestCase):
         self.assertTrue(0.0 <= Xtr.min() and Xtr.max() <= 1.0)
         self.assertEqual(Xr.dtype, np.uint8)
 
+    def test_corrupt_download_is_rejected_and_deleted(self):
+        import io
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+
+        from dendrita.mnist import load_mnist
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch("urllib.request.urlopen", return_value=io.BytesIO(b"no es MNIST")):
+            with self.assertRaises(OSError):
+                load_mnist(tmp, download_if_missing=True)
+            self.assertEqual(list(Path(tmp).iterdir()), [])   # ni el archivo ni el .part
+
+    def test_network_failure_is_an_oserror_and_leaves_nothing(self):
+        import tempfile
+        import urllib.error
+        from pathlib import Path
+        from unittest import mock
+
+        from dendrita.mnist import load_mnist
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch("urllib.request.urlopen", side_effect=urllib.error.URLError("sin conexión")):
+            with self.assertRaises(OSError):
+                load_mnist(tmp, download_if_missing=True)
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+
 
 if __name__ == "__main__":
     unittest.main()
