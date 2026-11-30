@@ -123,8 +123,10 @@ class Tensor:
         other = Tensor._wrap(other)
 
         def bw(g):
-            self._accum(_unbroadcast(g, self.shape))
-            other._accum(_unbroadcast(g, other.shape))
+            if self.requires_grad:
+                self._accum(_unbroadcast(g, self.shape))
+            if other.requires_grad:
+                other._accum(_unbroadcast(g, other.shape))
 
         return self._make(self.data + other.data, (self, other), "+", bw)
 
@@ -144,8 +146,10 @@ class Tensor:
         other = Tensor._wrap(other)
 
         def bw(g):
-            self._accum(_unbroadcast(g * other.data, self.shape))
-            other._accum(_unbroadcast(g * self.data, other.shape))
+            if self.requires_grad:
+                self._accum(_unbroadcast(g * other.data, self.shape))
+            if other.requires_grad:
+                other._accum(_unbroadcast(g * self.data, other.shape))
 
         return self._make(self.data * other.data, (self, other), "*", bw)
 
@@ -173,8 +177,10 @@ class Tensor:
             raise ValueError("matmul requiere tensores de al menos 2 dimensiones")
 
         def bw(g):
-            self._accum(_unbroadcast(g @ np.swapaxes(other.data, -1, -2), self.shape))
-            other._accum(_unbroadcast(np.swapaxes(self.data, -1, -2) @ g, other.shape))
+            if self.requires_grad:
+                self._accum(_unbroadcast(g @ np.swapaxes(other.data, -1, -2), self.shape))
+            if other.requires_grad:
+                other._accum(_unbroadcast(np.swapaxes(self.data, -1, -2) @ g, other.shape))
 
         return self._make(self.data @ other.data, (self, other), "@", bw)
 

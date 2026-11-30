@@ -9,19 +9,25 @@ from .optim import Adam
 from .tensor import Tensor, cross_entropy, no_grad
 
 
-def accuracy(model: Module, X: np.ndarray, y: np.ndarray) -> float:
+def accuracy(model: Module, X: np.ndarray, y: np.ndarray, preprocess=None, batch_size: int = 4096) -> float:
+    aciertos = 0
     with no_grad():
-        return float((model(Tensor(X)).data.argmax(axis=1) == y).mean())
+        for i in range(0, len(X), batch_size):
+            xb = X[i:i + batch_size]
+            xb = preprocess(xb) if preprocess is not None else xb
+            aciertos += int((model(Tensor(xb)).data.argmax(axis=1) == y[i:i + batch_size]).sum())
+    return aciertos / len(X)
 
 
 def fit(model: Module, X: np.ndarray, y: np.ndarray, epochs: int = 2000, lr: float = 0.01,
         optimizer=None, gardener: Gardener | None = None, batch_size: int | None = None,
-        callback=None, seed: int | None = None, verbose: int = 0) -> dict:
+        callback=None, seed: int | None = None, verbose: int = 0, preprocess=None) -> dict:
     """Entrena ``model`` con entropía cruzada.
 
     Si se pasa un ``gardener``, se usa su optimizador y en cada meseta la red
     poda y hace brotar ramas. ``callback(epoch, model, loss, acc, events)`` se
-    llama al final de cada época.
+    llama al final de cada época. ``preprocess`` se aplica a cada lote (útil
+    para guardar los datos como bytes y convertirlos sobre la marcha).
     """
     if gardener is not None:
         opt = gardener.optimizer
@@ -37,7 +43,8 @@ def fit(model: Module, X: np.ndarray, y: np.ndarray, epochs: int = 2000, lr: flo
         perdida, aciertos = 0.0, 0
         for i in range(0, n, bs):
             idx = orden[i:i + bs]
-            logits = model(Tensor(X[idx]))
+            xb = preprocess(X[idx]) if preprocess is not None else X[idx]
+            logits = model(Tensor(xb))
             loss = cross_entropy(logits, y[idx])
             model.zero_grad()
             loss.backward()
@@ -47,7 +54,10 @@ def fit(model: Module, X: np.ndarray, y: np.ndarray, epochs: int = 2000, lr: flo
         perdida /= n
         acc = aciertos / n
 
-        eventos = gardener.observe(epoch, perdida, X, y) if gardener is not None else []
+        if gardener is not None:
+            eventos = gardener.observe(epoch, perdida, preprocess(X) if preprocess else X, y)
+        else:
+            eventos = []
         hist["loss"].append(perdida)
         hist["acc"].append(acc)
         hist["params"].append(model.num_params())

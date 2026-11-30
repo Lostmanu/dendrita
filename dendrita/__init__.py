@@ -9,7 +9,7 @@ from .optim import SGD, Adam
 from .tensor import Tensor, cross_entropy, no_grad
 from .train import accuracy, fit
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "Tensor", "cross_entropy", "no_grad",

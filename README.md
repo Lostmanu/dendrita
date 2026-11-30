@@ -3,10 +3,16 @@
 **Una red neuronal cuyas neuronas hacen brotar ramas (dendritas) donde se equivocan, y podan las que sobran.**
 Escrita desde cero en Python + NumPy: motor de gradientes automáticos propio, sin PyTorch ni TensorFlow.
 
-> **Estado (v0.1): funciona, pero no supera a una red clásica.** La red empieza con neuronas de una sola rama,
-> crece sola y llega al 98,9 % en unas espirales de 3 vueltas. Pero con el **mismo número de parámetros**, un
-> perceptrón clásico acierta igual o más en las 4 tareas probadas. Abajo están todos los números, semilla a semilla,
-> y la pista más prometedora para la v0.2.
+> **Estado (v0.2): funciona, pero las dendritas no ganan.**
+> - **v0.1, datos 2D:** la red empieza con neuronas de una sola rama, crece sola y llega al 98,9 % en unas espirales
+>   de 3 vueltas. Pero con el **mismo número de parámetros**, un perceptrón clásico acierta igual o más en las 4
+>   tareas.
+> - **v0.2, MNIST:** cada rama ve solo un parche de 4×4 píxeles. Así la red dendrítica supera con claridad a un
+>   perceptrón denso (95,0 % frente a 90,8 % con ~5.000 parámetros), pero un perceptrón disperso *normal* que mira
+>   los mismos parches gana a la dendrítica en las 12 comparaciones. Lo que ayuda es mirar parches locales, no las
+>   dendritas.
+>
+> Todos los números están abajo, semilla a semilla. Los resultados negativos también cuentan.
 
 ---
 
@@ -144,6 +150,92 @@ Nadie tiene ajuste de hiperparámetros a medida: todos usan Adam con tasa 0,01 y
   ejemplo un parche de 4×4 píxeles), y atribuyen la ganancia sobre todo a esa conectividad dispersa y estructurada.
   Con 2 entradas (x, y) no hay nada que estructurar. Esa es la hipótesis de la v0.2.
 
+## v0.2: ramas que solo ven un parche de la imagen (MNIST)
+
+**Hipótesis.** Si cada rama solo recibe un trozo de la imagen, la neurona dendrítica deja de ser un perceptrón
+reordenado: tiene una estructura que un perceptrón denso no tiene. Chavlis y Poirazi (2025) encuentran que así las
+redes dendríticas son mucho más eficientes por parámetro.
+
+**Montaje** (`python benchmarks/mnist_compare.py`): cinco modelos con casi los mismos parámetros, a dos tamaños
+(~5.000 y ~19.000), entrenados igual (Adam 0,002, lotes de 128, 10 épocas, 3 semillas). El test de 10.000 imágenes
+solo se usa al final.
+
+- **Dendrítica, parches 4×4**: K neuronas × B ramas (32×8 y 64×16); cada rama ve un parche de 4×4 píxeles cerca
+  del centro de su neurona.
+- **Dendrítica, píxeles al azar**: igual, pero cada rama ve 16 píxeles al azar.
+- **MLP denso**: 784 → H → 10.
+- **MLP disperso, píxeles al azar**: cada unidad oculta ve 16 píxeles al azar.
+- **MLP disperso, parches 4×4**: cada unidad oculta ve un parche de 4×4, colocado igual que las ramas. Es el control
+  clave: tiene la misma estructura local que la dendrítica, pero sin dendritas.
+
+### MNIST · 3 semillas · 10 épocas · acierto en test (media ± desviación)
+
+| Tamaño | Modelo | Parámetros | Acierto en test | Acierto en entrenamiento |
+|---|---|---|---|---|
+| pequeño | Dendrítica, parches 4×4 | 4.970 | 94.99 ± 0.22 % | 95.11 % |
+| pequeño | Dendrítica, píxeles al azar | 4.970 | 93.89 ± 0.38 % | 94.37 % |
+| pequeño | MLP denso | 4.780 | 90.78 ± 0.19 % | 91.23 % |
+| pequeño | MLP disperso, píxeles al azar | 4.978 | 94.73 ± 0.23 % | 95.03 % |
+| pequeño | MLP disperso, parches 4×4 | 4.978 | 96.00 ± 0.13 % | 96.31 % |
+| mediano | Dendrítica, parches 4×4 | 19.146 | 97.53 ± 0.06 % | 98.13 % |
+| mediano | Dendrítica, píxeles al azar | 19.146 | 96.46 ± 0.09 % | 97.51 % |
+| mediano | MLP denso | 19.090 | 95.94 ± 0.11 % | 97.02 % |
+| mediano | MLP disperso, píxeles al azar | 19.153 | 97.06 ± 0.14 % | 98.17 % |
+| mediano | MLP disperso, parches 4×4 | 19.153 | 97.69 ± 0.03 % | 98.62 % |
+
+<details><summary>Resultados por semilla</summary>
+
+| Tamaño | Modelo | Semilla | Acierto en test | Tiempo |
+|---|---|---|---|---|
+| pequeño | Dendrítica, parches 4×4 | 0 | 95.12 % | 41 s |
+| pequeño | Dendrítica, parches 4×4 | 1 | 95.17 % | 32 s |
+| pequeño | Dendrítica, parches 4×4 | 2 | 94.67 % | 23 s |
+| pequeño | Dendrítica, píxeles al azar | 0 | 94.42 % | 24 s |
+| pequeño | Dendrítica, píxeles al azar | 1 | 93.57 % | 23 s |
+| pequeño | Dendrítica, píxeles al azar | 2 | 93.69 % | 23 s |
+| pequeño | MLP denso | 0 | 90.60 % | 4 s |
+| pequeño | MLP denso | 1 | 91.05 % | 4 s |
+| pequeño | MLP denso | 2 | 90.69 % | 4 s |
+| pequeño | MLP disperso, píxeles al azar | 0 | 94.94 % | 16 s |
+| pequeño | MLP disperso, píxeles al azar | 1 | 94.84 % | 16 s |
+| pequeño | MLP disperso, píxeles al azar | 2 | 94.42 % | 15 s |
+| pequeño | MLP disperso, parches 4×4 | 0 | 95.90 % | 26 s |
+| pequeño | MLP disperso, parches 4×4 | 1 | 96.18 % | 25 s |
+| pequeño | MLP disperso, parches 4×4 | 2 | 95.91 % | 26 s |
+| mediano | Dendrítica, parches 4×4 | 0 | 97.60 % | 1306 s |
+| mediano | Dendrítica, parches 4×4 | 1 | 97.45 % | 1308 s |
+| mediano | Dendrítica, parches 4×4 | 2 | 97.55 % | 1289 s |
+| mediano | Dendrítica, píxeles al azar | 0 | 96.34 % | 1404 s |
+| mediano | Dendrítica, píxeles al azar | 1 | 96.48 % | 482 s |
+| mediano | Dendrítica, píxeles al azar | 2 | 96.56 % | 481 s |
+| mediano | MLP denso | 0 | 95.90 % | 6 s |
+| mediano | MLP denso | 1 | 96.09 % | 5 s |
+| mediano | MLP denso | 2 | 95.83 % | 5 s |
+| mediano | MLP disperso, píxeles al azar | 0 | 97.23 % | 404 s |
+| mediano | MLP disperso, píxeles al azar | 1 | 96.88 % | 313 s |
+| mediano | MLP disperso, píxeles al azar | 2 | 97.08 % | 88 s |
+| mediano | MLP disperso, parches 4×4 | 0 | 97.69 % | 80 s |
+| mediano | MLP disperso, parches 4×4 | 1 | 97.65 % | 80 s |
+| mediano | MLP disperso, parches 4×4 | 2 | 97.73 % | 80 s |
+
+</details>
+
+### Qué se puede concluir
+
+- **Ver solo un trozo de la entrada ayuda muchísimo.** Con ~5.000 parámetros, pasar de un perceptrón denso
+  (90,8 %) a unidades que ven 16 píxeles sube al 94,7 % si son píxeles al azar y al 96,0 % si son parches.
+- **Las dendritas no añaden nada encima.** Con las mismas entradas, el perceptrón disperso gana a la red dendrítica
+  en los dos tamaños y con los dos tipos de campo: 12 de 12 comparaciones semilla a semilla.
+- **La primera impresión engañaba.** Sin el último control, la dendrítica con parches parecía ganar a todos (95,0 %
+  frente al 94,7 % del MLP disperso al azar). Pero esa ventaja venía de los parches, no de las dendritas.
+- **Esto no refuta a Chavlis y Poirazi.** Su arquitectura y su entrenamiento son distintos, y ellos mismos atribuyen
+  buena parte de la ganancia a la conectividad dispersa y estructurada. Solo dice que *esta* implementación no
+  muestra ventaja dendrítica. Una diferencia que puede pesar: aquí las ramas se resumen en solo K somas (32 o 64)
+  antes de la capa de salida, y eso es un cuello de botella que el MLP disperso no tiene.
+
+Los tiempos de la tabla por semilla varían mucho porque el equipo estaba ocupado con otros procesos; no son una
+medida de velocidad.
+
 ## Demo visual
 
 ```powershell
@@ -184,7 +276,10 @@ Ejemplo completo: `python examples/quickstart.py`.
 | `dendrita/growth.py` | El `Gardener`: detección de mesetas, brote guiado por gradiente y poda |
 | `dendrita/optim.py` | `SGD` y `Adam`, que toleran que los parámetros cambien de tamaño al crecer |
 | `dendrita/data.py` | Conjuntos 2D sintéticos: espirales, tablero, anillos, lunas |
+| `dendrita/receptive.py` | v0.2: ramas con campo receptivo (parches o píxeles al azar) y `SparseLinear` |
+| `dendrita/mnist.py` | Lector de MNIST con descarga opcional y comprobación MD5 |
 | `benchmarks/compare.py` | Comparación justa contra un MLP con el mismo número de parámetros |
+| `benchmarks/mnist_compare.py` | v0.2: dendritas con campo receptivo contra MLP denso y disperso en MNIST |
 | `demo/` | Visualización interactiva del entrenamiento |
 | `tests/` | Comprobación de cada gradiente contra diferencias finitas, crecimiento y poda |
 
@@ -221,10 +316,10 @@ tómalo como un experimento abierto, no como un resultado establecido.
 
 ## Próximos pasos
 
-- **v0.2 (en curso):** ramas que solo ven un parche de la imagen, en MNIST, comparadas con un perceptrón denso y con
-  uno disperso al azar del mismo tamaño. Ese segundo control importa: Chavlis y Poirazi encuentran que las redes
-  dispersas al azar se acercan bastante a las dendríticas.
-- Comparar con presupuesto fijo de parámetros activos, al estilo RigL (el `Gardener` ya acepta `max_params`).
+- **Quitar el cuello de botella del soma**: probar más somas con menos ramas cada uno, para ver si la desventaja
+  dendrítica en MNIST viene de ahí.
+- **Llevar el jardinero a donde sí hay ventaja**: hacer que un perceptrón disperso con parches decida dónde mirar
+  (qué parches nacen y cuáles se podan) con presupuesto fijo, al estilo RigL. El criterio de brote ya existe.
 - Acelerar el motor (float32, fusionar operaciones) o portar las capas a PyTorch para escalar.
 
 ## Licencia
