@@ -1,21 +1,74 @@
 # Dendrita 🌿
 
-**Una red neuronal cuyas neuronas hacen brotar ramas (dendritas) donde se equivocan, y podan las que sobran.**
-Escrita desde cero en Python + NumPy: motor de gradientes automáticos propio, sin PyTorch ni TensorFlow.
+**Dendrita es un laboratorio para ver por dentro cómo aprende una red neuronal y poner a prueba una idea propia con rigor.**
 
-> **Estado (v0.2): funciona, pero las dendritas no ganan.**
-> - **v0.1, datos 2D:** la red empieza con neuronas de una sola rama, crece sola y llega al 98,9 % en unas espirales
->   de 3 vueltas. Pero con el **mismo número de parámetros**, un perceptrón clásico acierta igual o más en las 4
->   tareas.
-> - **v0.2, MNIST:** cada rama ve solo un parche de 4×4 píxeles. Así la red dendrítica supera con claridad a un
->   perceptrón denso (95,0 % frente a 90,8 % con ~5.000 parámetros). Pero un perceptrón disperso *normal* con el
->   mismo tipo de campo (parches 4×4, o 16 píxeles al azar) gana a la dendrítica en las 12 comparaciones semilla a
->   semilla. Un último control, con la misma anchura y el mismo presupuesto, descarta que la culpa sea del cuello de
->   botella del soma. En MNIST, los parches locales mejoraron la tasa de acierto tanto del MLP disperso como de la
->   red dendrítica frente al muestreo aleatorio de píxeles. El MLP disperso con parches obtuvo el mejor resultado en
->   los dos tamaños evaluados.
->
-> Todos los números están abajo, semilla a semilla. Los resultados negativos también cuentan.
+## En resumen
+
+### Lo más distintivo
+
+- **Un motor de redes neuronales escrito desde cero**, en Python y NumPy, sin PyTorch ni TensorFlow. El cálculo de
+  gradientes, las capas, los optimizadores y el bucle de entrenamiento se pueden leer línea a línea, y cada operación
+  está comprobada contra derivadas calculadas numéricamente.
+- **El entrenamiento, visible.** Una demo muestra cómo la red aprende a separar dos espirales, cómo les brotan ramas a
+  sus neuronas y cómo baja su pérdida, al lado de una red clásica.
+- **Un benchmark que pone a prueba la idea original**: varias semillas, los mismos datos para todos los modelos y
+  controles pensados para descartar explicaciones alternativas, también cuando el resultado no favorece a Dendrita.
+
+### La idea en breve
+
+Las neuronas de Dendrita tienen ramas: cada rama procesa la entrada por separado y el soma combina lo que ven, una
+idea inspirada en las neuronas piramidales (Poirazi, Brannon y Mel, 2003). Durante el entrenamiento, un «jardinero»
+añade ramas cuando la pérdida deja de bajar y poda las que apenas aportan. Cada rama nueva entra con peso cero, así que
+al incorporarla la salida de la red se conserva en ese instante. Por ahora el jardinero solo funciona con ramas que ven
+toda la entrada, así que se usó en los experimentos 2D; las redes de MNIST y las de la página de escritura tienen un
+número fijo de ramas. Preservar la función al ampliar una red tiene precedentes, como
+[Net2Net](https://arxiv.org/abs/1511.05641) (Chen, Goodfellow y Shlens, 2016); lo particular de Dendrita es aplicarlo
+a las ramas de cada neurona.
+
+### Qué cambia respecto al MLP de los experimentos
+
+| | MLP de referencia | Dendrita |
+|---|---|---|
+| Neurona | Suma ponderada de sus entradas y una activación | Varias ramas, cada una con su activación, que el soma combina |
+| Forma de la red | Fija | Ramas que brotan y se podan durante el entrenamiento (experimentos 2D) |
+| Conexiones en MNIST | Densas, o dispersas con parches de 4 × 4 (control) | Cada rama mira un parche de 4 × 4 |
+| Lo que no cambia | Mismos datos y particiones, mismas semillas, el mismo número de parámetros o el más parecido posible, el mismo optimizador (Adam), la misma tasa de aprendizaje y las mismas épocas | |
+
+Los modelos probados tienen entre unos 150 y unos 59.000 parámetros y se entrenan en el procesador en segundos o
+minutos.
+
+### Resultados en breve
+
+- **Datos 2D.** La red crece sola desde unos 150 parámetros y mejora sobre su versión de partida (en la demo, del
+  92–93 % al 99,8 % de acierto en las espirales de 3 vueltas). Pero no está demostrado que crecer ayude: entrenar desde
+  cero esa misma forma final da resultados parecidos (crecer gana en 10 de 20 ejecuciones y en los anillos queda 2,2
+  puntos por debajo). Y un MLP con el mismo número de parámetros acierta igual o más en las cuatro tareas probadas, con
+  cinco semillas por tarea.
+- **MNIST.** Los parches locales mejoraron el acierto de ambas arquitecturas. En el control de unos 5.000 parámetros,
+  el MLP disperso con el mismo presupuesto superó a la dendrítica evaluada tanto con 32 como con 64 unidades antes de
+  la salida; su ventaja aumentó de 0,53 a 1,08 puntos porcentuales.
+
+### La demo de escritura
+
+En la página «Dibuja un número o una letra», el reconocimiento se ejecuta en el navegador. La red de dígitos acierta
+un 97,3 % en el conjunto de prueba de MNIST (10.000 dígitos) y la de letras, un 89,4 % en el de EMNIST Letters (20.800
+letras en 26 clases que juntan mayúscula y minúscula, sin Ñ). Con dibujos hechos con el ratón o el dedo puede fallar
+más.
+
+### Detrás
+
+32 pruebas automáticas que se ejecutan en GitHub en cada cambio, incluida una que comprueba que el navegador calcula
+lo mismo que Python; resultados semilla a semilla en este README; y un comando para reproducir cada experimento y cada
+red publicada.
+
+### La pregunta abierta
+
+¿Puede el jardinero aprender qué parches conviene usar y superar a los parches fijos con el mismo presupuesto? Hasta
+ahora, la mayor ganancia vino de que cada unidad mire solo 16 píxeles (con unos 5.000 parámetros, el MLP pasa del
+90,8 % al 94,7 % con píxeles al azar), y los parches locales añadieron algo más (96,0 %). Aprender dónde mirar es el
+experimento pendiente.
+
+Debajo están la explicación completa, todos los resultados semilla a semilla, las demos y cómo usar la librería.
 
 ---
 
