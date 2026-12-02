@@ -121,6 +121,7 @@ def main():
     args = ap.parse_args()
     K1 = BUDGETS[args.budget][0]
     K2 = 2 * K1
+    load_mnist(raw=True, download_if_missing=True)   # descarga una sola vez, antes de repartir el trabajo
 
     trabajos = [(args.budget, m, K, s, args.epochs) for s in range(args.seeds)
                 for m, K in (("dend", K1), ("dend", K2), ("mlp", K1), ("mlp", K2),
@@ -169,11 +170,13 @@ def main():
                   "**No se cumple el criterio**: el cuello de botella no explica la desventaja de forma consistente.")
     lineas += ["", veredicto]
     texto = "\n".join(lineas)
-    print(texto)
     destino = RAIZ / "benchmarks" / f"results_mnist_bottleneck_{'small' if args.budget == 'pequeño' else 'medium'}"
     destino.with_suffix(".md").write_text(texto + "\n", encoding="utf-8")
     destino.with_suffix(".json").write_text(json.dumps({"runs": runs, "criterion_met": criterio},
                                                        indent=1, ensure_ascii=False), encoding="utf-8")
+    # Se imprime después de guardar y sin «→», que no existe en la codificación de la consola de Windows
+    # cuando la salida va a un archivo: así un fallo al imprimir nunca hace perder los resultados.
+    print(texto.replace("→", "->"))
 
 
 if __name__ == "__main__":

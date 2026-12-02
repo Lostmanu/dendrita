@@ -2,6 +2,9 @@
 
 **Dendrita es un laboratorio para ver por dentro cómo aprende una red neuronal y poner a prueba una idea propia con rigor.**
 
+**Estado:** proyecto terminado (v0.2.0), sin desarrollo activo. Abajo están todos los resultados, también los
+negativos; el último control de la v0.2 se decidió con un criterio fijado antes de ejecutarlo.
+
 ## En resumen
 
 ### Lo más distintivo
@@ -65,8 +68,8 @@ red publicada.
 
 ¿Puede el jardinero aprender qué parches conviene usar y superar a los parches fijos con el mismo presupuesto? Hasta
 ahora, la mayor ganancia vino de que cada unidad mire solo 16 píxeles (con unos 5.000 parámetros, el MLP pasa del
-90,8 % al 94,7 % con píxeles al azar), y los parches locales añadieron algo más (96,0 %). Aprender dónde mirar es el
-experimento pendiente.
+90,8 % al 94,7 % con píxeles al azar), y los parches locales añadieron algo más (96,0 %). Aprender dónde mirar queda
+como pregunta abierta.
 
 Debajo están la explicación completa, todos los resultados semilla a semilla, las demos y cómo usar la librería.
 
@@ -344,19 +347,36 @@ Mejora al pasar de 32 a 64 unidades antes de la salida, por semilla (puntos porc
 evaluada con parches del mismo tipo, el mismo presupuesto y la misma anchura antes de la salida. La ventaja fue de
 0,53 puntos porcentuales con 32 unidades y de 1,08 con 64. Con esto se cierra la v0.2.
 
-## Demo visual
+## Instalación
+
+Hace falta Python 3.10 o posterior y NumPy, nada más: el cálculo de gradientes, las capas y el entrenamiento están
+escritos en el propio repositorio.
 
 ```powershell
-python demo/make_demo.py
+git clone https://github.com/Lostmanu/dendrita.git
+cd dendrita
+python -m pip install -r requirements.txt
+```
+
+Ejecuta los comandos de este README desde la carpeta raíz del repositorio, la que crea `git clone`. En macOS y Linux
+escribe `python3` en lugar de `python`; si pip responde `externally-managed-environment`, crea antes un entorno
+virtual con `python3 -m venv .venv` y actívalo con `source .venv/bin/activate`. Node.js es opcional: solo lo usa la
+prueba que comprueba que el navegador calcula lo mismo que Python, y sin él esa prueba se salta.
+
+## Demo visual
+
+Abre `demo/index.html` con doble clic o sírvela con
+
+```powershell
 python -m http.server 8000 --directory demo
 ```
 
-Abre <http://localhost:8000> y verás cómo avanza el entrenamiento: la frontera de decisión de Dendrita junto a la de
+y abre <http://localhost:8000>. Verás cómo avanza el entrenamiento: la frontera de decisión de Dendrita junto a la de
 una red clásica de tamaño fijo con casi los mismos parámetros (189 frente a los 184 finales de Dendrita; una
 instantánea cada 25 épocas), las ramas brotando en el diagrama y la
 curva de pérdida con cada brote (▲) y cada poda (▼). Con la semilla por defecto la red solo brota (8 brotes, ninguna
-poda), así que no verás ningún ▼; prueba otras semillas con `python demo/make_demo.py --seed N`. También puedes abrir
-`demo/index.html` directamente con doble clic.
+poda), así que no verás ningún ▼. Los datos de la demo ya vienen en `demo/data.js`; para regenerarlos con otra
+semilla, `python demo/make_demo.py --seed N`.
 
 ### Dibuja un número o una letra
 
@@ -433,6 +453,7 @@ que la red dice que son. Se puede ajustar con `--epocas`, `--neuronas`, `--ramas
 | `dendrita/nn.py` | `Linear`, `mlp()`, y la capa `DendriticLayer` (soma aditivo o multiplicativo) |
 | `dendrita/growth.py` | El `Gardener`: detección de mesetas, brote guiado por gradiente y poda |
 | `dendrita/optim.py` | `SGD` y `Adam`, que toleran que los parámetros cambien de tamaño al crecer |
+| `dendrita/train.py` | `fit()` y `accuracy()`: el bucle de entrenamiento por lotes y la evaluación |
 | `dendrita/data.py` | Conjuntos 2D sintéticos: espirales, tablero, anillos, lunas |
 | `dendrita/receptive.py` | v0.2: ramas con campo receptivo (parches o píxeles al azar) y `SparseLinear` |
 | `dendrita/mnist.py` | Lector de MNIST con descarga opcional y comprobación MD5 |
@@ -440,8 +461,10 @@ que la red dice que son. Se puede ajustar con `--epocas`, `--neuronas`, `--ramas
 | `demo/dibuja/` | Página «Dibuja un número o una letra» y redes exportadas |
 | `benchmarks/compare.py` | Comparación justa contra un MLP con el mismo número de parámetros |
 | `benchmarks/mnist_compare.py` | v0.2: dendritas con campo receptivo contra MLP denso y disperso en MNIST |
+| `benchmarks/mnist_bottleneck.py` | v0.2: el último control, el del cuello de botella del soma |
 | `demo/` | Visualización interactiva del entrenamiento |
-| `tests/` | Comprobación de cada gradiente contra diferencias finitas, crecimiento y poda |
+| `examples/` | `quickstart.py` (espirales, con crecimiento) y `mnist.py` (dígitos escritos a mano) |
+| `tests/` | Comprobación de cada gradiente contra diferencias finitas, crecimiento, poda y la página «Dibuja» |
 
 ```powershell
 python -m unittest discover -s tests -v
@@ -449,7 +472,8 @@ python benchmarks/compare.py --seeds 5
 python benchmarks/compare.py --seeds 5 --combine prod
 ```
 
-Solo necesita `numpy`.
+Los scripts de `benchmarks/` y `demo/` sobrescriben los resultados y las redes publicados en el repositorio. Si solo
+querías comprobarlos, `git checkout -- benchmarks demo` deja los archivos como estaban.
 
 ## Qué es nuevo y qué no
 
@@ -472,14 +496,47 @@ Ninguna pieza sale de la nada, y es mejor decirlo:
 Lo que añade Dendrita es modesto: aplica ese criterio de crecimiento **dentro de cada neurona** (ramas, no neuronas
 ni conexiones sueltas), cada brote **preserva exactamente la función** (también con soma multiplicativo), y la poda
 traslada el efecto de la rama al sesgo o a la escala. No he hecho una revisión bibliográfica exhaustiva, así que
-tómalo como un experimento abierto, no como un resultado establecido.
+tómalo como una exploración, no como un resultado establecido.
 
-## Próximos pasos
+## Ideas para continuar
+
+El proyecto está cerrado, pero si alguien quiere seguir, estas son las líneas que parecen más prometedoras:
 
 - **Llevar el jardinero a donde sí hay ventaja**: hacer que un perceptrón disperso con parches decida dónde mirar
   (qué parches nacen y cuáles se podan) con presupuesto fijo, al estilo RigL. El criterio de brote ya existe.
 - Acelerar el motor (float32, fusionar operaciones) o portar las capas a PyTorch para escalar.
 
+## Datos y créditos
+
+Dendrita no incluye los conjuntos de datos completos: `dendrita/mnist.py` y `dendrita/emnist.py` los descargan la
+primera vez a `data/`, que no forma parte del repositorio.
+
+- **MNIST** (dígitos), de Yann LeCun, Corinna Cortes y Christopher J. C. Burges, construido a partir de bases de datos
+  del NIST. Referencia: Y. LeCun, L. Bottou, Y. Bengio y P. Haffner, «Gradient-based learning applied to document
+  recognition», *Proceedings of the IEEE* 86(11): 2278–2324, 1998. La página original de MNIST ya no está disponible;
+  según la [documentación de Keras](https://keras.io/api/datasets/mnist/), el copyright es de Yann LeCun y Corinna
+  Cortes y el conjunto se distribuye bajo [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/deed.es).
+  Dendrita lo descarga del espejo que usa torchvision y comprueba que los archivos son los originales.
+- **EMNIST Letters** (letras), de Gregory Cohen, Saeed Afshar, Jonathan Tapson y André van Schaik: «EMNIST: an
+  extension of MNIST to handwritten letters», [arXiv:1702.05373](https://arxiv.org/abs/1702.05373), 2017. Deriva de la
+  [NIST Special Database 19](https://www.nist.gov/srd/nist-special-database-19). Fuente de los datos: National
+  Institute of Standards and Technology (NIST). Dendrita lo descarga de la
+  [página oficial de EMNIST](https://www.nist.gov/itl/products-and-services/emnist-dataset).
+
+**Imágenes incluidas en el repositorio.** `demo/dibuja/modelo.js` contiene 60 imágenes del conjunto de prueba de
+MNIST, sin modificar, y `demo/dibuja/modelo_letras.js` contiene 60 del de EMNIST Letters, traspuestas (filas por
+columnas) para dejarlas en la orientación normal. Sirven para el botón «Probar con…» de la página y para las pruebas.
+No están cubiertas por la licencia MIT: conservan las condiciones de sus conjuntos de datos. Los pesos de esas dos
+redes se obtuvieron entrenando con MNIST (60.000 imágenes) y EMNIST Letters (124.800).
+
+**Tipografías.** Las páginas de la demo usan Archivo y Literata, con licencia SIL Open Font License 1.1, y las cargan
+desde Google Fonts: al abrirlas, tu navegador las pide a los servidores de Google.
+
+**Colores.** La conversión de OKLCH a RGB de las páginas usa las matrices de
+[Oklab](https://bottosson.github.io/posts/oklab/), de Björn Ottosson.
+
 ## Licencia
 
-MIT.
+El código y la documentación de Dendrita se publican con la licencia MIT (ver [LICENSE](LICENSE)). Quedan fuera las
+imágenes de MNIST y EMNIST incluidas en `demo/dibuja/`, que conservan las condiciones de sus conjuntos de datos (ver
+«Datos y créditos»).

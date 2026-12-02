@@ -1,4 +1,6 @@
 """v0.2: capas con campo receptivo y conexiones dispersas."""
+import contextlib
+import io
 import unittest
 
 import numpy as np
@@ -156,7 +158,8 @@ class MnistReaderTest(unittest.TestCase):
         from dendrita.mnist import load_mnist
 
         with tempfile.TemporaryDirectory() as tmp, \
-                mock.patch("urllib.request.urlopen", return_value=io.BytesIO(b"no es MNIST")):
+                mock.patch("urllib.request.urlopen", return_value=io.BytesIO(b"no es MNIST")), \
+                contextlib.redirect_stdout(io.StringIO()):   # sin el aviso «descargando…»: no descarga nada
             with self.assertRaises(OSError):
                 load_mnist(tmp, download_if_missing=True)
             self.assertEqual(list(Path(tmp).iterdir()), [])   # ni el archivo ni el .part
@@ -170,7 +173,8 @@ class MnistReaderTest(unittest.TestCase):
         from dendrita.mnist import load_mnist
 
         with tempfile.TemporaryDirectory() as tmp, \
-                mock.patch("urllib.request.urlopen", side_effect=urllib.error.URLError("sin conexión")):
+                mock.patch("urllib.request.urlopen", side_effect=urllib.error.URLError("sin conexión")), \
+                contextlib.redirect_stdout(io.StringIO()):
             with self.assertRaises(OSError):
                 load_mnist(tmp, download_if_missing=True)
             self.assertEqual(list(Path(tmp).iterdir()), [])

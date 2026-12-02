@@ -231,15 +231,20 @@
       uno: "un dígito", cosas: "dígitos", hint: "Dibuja un dígito del 0 al 9.",
       muestra: "Probar con un dígito del examen", barras: "todas", grosor: 13,
       comando: "python demo/make_draw_model.py",
+      credito: "Los dígitos de ejemplo son de MNIST (Yann LeCun, Corinna Cortes y Christopher J. C. Burges), con " +
+        "licencia <a href=\"https://creativecommons.org/licenses/by-sa/3.0/deed.es\">CC BY-SA 3.0</a>.",
     },
     letras: {
       archivo: "modelo_letras.js", variable: "DENDRITA_LETRAS", titulo: "Dibuja una letra",
       uno: "una letra", cosas: "letras", hint: "Dibuja una letra de la A a la Z (sin la Ñ), mayúscula o minúscula.",
       muestra: "Probar con una letra del examen", barras: 5, grosor: 12,
       comando: "python demo/make_draw_model.py --conjunto letras",
+      credito: "Las letras de ejemplo son de EMNIST Letters (Cohen, Afshar, Tapson y van Schaik, 2017), " +
+        "derivado de la NIST Special Database 19.",
     },
   };
   let modo = null, M = null, cfg = null;
+  const CREDITOS = "https://github.com/Lostmanu/dendrita#datos-y-cr%C3%A9ditos";
 
   const cargas = {};   // una sola carga por archivo, aunque se cambie de modo varias veces seguidas
   function cargarModelo(c) {
@@ -265,15 +270,24 @@
   async function cambiarModo(nombre) {
     const c = MODOS[nombre], mia = ++peticion;
     document.querySelectorAll("[data-modo]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.modo === nombre)));
+    if (!window[c.variable]) {   // hay que descargar la red: mientras llega no se dibuja con la del otro modo
+      borrar();
+      modo = null; M = null;
+      // El aviso va dentro del recuadro (no mueve nada y no es una alerta); #missing queda para los errores.
+      $("hint-text").textContent = `Cargando la red de ${c.cosas}…`;
+      $("missing").hidden = true; $("bench").hidden = false;   // por si venía de un fallo
+    }
     let modelo;
     try {
       modelo = await cargarModelo(c);
       if (mia !== peticion) return;
     } catch (e) {
       if (mia !== peticion) return;
-      $("missing").innerHTML = `Falta la red de ${c.cosas}. Genérala con <code>${c.comando}</code> y vuelve a abrir esta página.`;
+      $("missing").innerHTML = location.protocol === "file:"
+        ? `Falta la red de ${c.cosas}. Genérala con <code>${c.comando}</code> y vuelve a abrir esta página.`
+        : `No se pudo descargar la red de ${c.cosas}. Comprueba la conexión y vuelve a pulsar el botón.`;
       $("missing").hidden = false; $("bench").hidden = true;
-      modo = null; M = null;   // así se puede volver al otro modo
+      modo = null; M = null;   // así se puede reintentar o volver al otro modo
       return;
     }
     $("missing").hidden = true; $("bench").hidden = false;
@@ -316,14 +330,16 @@
       "centrarlo: la página lo centra sola.";
     $("falla").textContent = falla;
     $("foot").innerHTML = `Red entrenada con <code>${c.comando}</code>: ${M.epocas} épocas, ` +
-      `${pct(M.acierto_examen)} de acierto en el examen de ${nombreConjunto()}.`;
+      `${pct(M.acierto_examen)} de acierto en el examen de ${nombreConjunto()}. ${c.credito} ` +
+      `<a href="${CREDITOS}">Datos y créditos</a>.`;
 
     construirBarras();
     try { history.replaceState(null, "", enLetras ? "?modo=letras" : location.pathname); } catch (e) { /* file:// */ }
     borrar();
   }
+  // Se compara con el modo cargado, no con el botón pulsado: si una descarga falló, el mismo botón la reintenta.
   document.querySelectorAll("[data-modo]").forEach(b => b.addEventListener("click", () => {
-    if (b.getAttribute("aria-pressed") !== "true") cambiarModo(b.dataset.modo);
+    if (b.dataset.modo !== modo) cambiarModo(b.dataset.modo);
   }));
 
   // ------------------------------------------------------------ barras de probabilidad

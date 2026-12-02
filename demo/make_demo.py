@@ -105,7 +105,7 @@ def main():
                        encoding="utf-8")
     print(f"Dendrita: test {snaps_d[-1]['test']:.3f} con {snaps_d[-1]['params']} parámetros")
     print(f"MLP {w}x{w}: test {snaps_m[-1]['test']:.3f} con {snaps_m[-1]['params']} parámetros")
-    print(f"Eventos: {len(hist_d['events'])}  →  {destino} ({destino.stat().st_size / 1e6:.2f} MB)")
+    print(f"Eventos: {len(hist_d['events'])}  ->  {destino} ({destino.stat().st_size / 1e6:.2f} MB)")
 
 
 if __name__ == "__main__":

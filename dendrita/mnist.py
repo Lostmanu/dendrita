@@ -1,6 +1,6 @@
 """Cargador de MNIST (formato IDX original), sin dependencias aparte de NumPy.
 
-Los archivos no vienen con el repositorio. ``load_mnist(download=True)`` los baja
+Los archivos no vienen con el repositorio. ``load_mnist(download_if_missing=True)`` los baja
 del espejo público de PyTorch y comprueba su MD5 antes de usarlos.
 """
 from __future__ import annotations

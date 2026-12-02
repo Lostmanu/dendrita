@@ -98,7 +98,7 @@ class Linear(Module):
         return x @ self.W + self.b
 
     def __repr__(self):
-        return f"Linear({self.W.shape[0]} → {self.W.shape[1]})"
+        return f"Linear({self.W.shape[0]} -> {self.W.shape[1]})"   # ASCII: la consola de Windows no siempre tiene «→»
 
 
 class Sequential(Module):
@@ -219,8 +219,8 @@ class DendriticLayer(Module):
 
     def __repr__(self):
         ramas = self.active_branches()
-        return (f"DendriticLayer({self.in_features} → {self.out_features}, "
-                f"ramas/neurona={ramas.tolist()}, σ={self.branch_act}, φ={self.soma_act}, "
+        return (f"DendriticLayer({self.in_features} -> {self.out_features}, "
+                f"ramas/neurona={ramas.tolist()}, act_rama={self.branch_act}, act_soma={self.soma_act}, "
                 f"soma={self.combine})")
 
 

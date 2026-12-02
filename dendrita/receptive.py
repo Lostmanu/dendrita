@@ -117,7 +117,7 @@ class ReceptiveDendriticLayer(DendriticLayer):
         return slot
 
     def __repr__(self):
-        return (f"ReceptiveDendriticLayer({self.in_features} → {self.out_features}, "
+        return (f"ReceptiveDendriticLayer({self.in_features} -> {self.out_features}, "
                 f"ramas={int(self.mask.sum())}, entradas por rama={self.fan_in})")
 
 
