@@ -5,6 +5,9 @@
 **Estado:** proyecto terminado (v0.2.0), sin desarrollo activo. Abajo están todos los resultados, también los
 negativos; el último control de la v0.2 se decidió con un criterio fijado antes de ejecutarlo.
 
+**Pruébalo sin instalar nada:** [la demo del entrenamiento](https://lostmanu.github.io/dendrita/) y
+[«Dibuja un número o una letra»](https://lostmanu.github.io/dendrita/dibuja/), en el navegador.
+
 ## En resumen
 
 ### Lo más distintivo
@@ -365,7 +368,8 @@ prueba que comprueba que el navegador calcula lo mismo que Python, y sin él esa
 
 ## Demo visual
 
-Abre `demo/index.html` con doble clic o sírvela con
+Está publicada en <https://lostmanu.github.io/dendrita/>. En tu ordenador, abre `demo/index.html` con doble clic o
+sírvela con
 
 ```powershell
 python -m http.server 8000 --directory demo
@@ -380,7 +384,7 @@ semilla, `python demo/make_demo.py --seed N`.
 
 ### Dibuja un número o una letra
 
-En `demo/dibuja/index.html` (o <http://localhost:8000/dibuja/> con el servidor de arriba) dibujas con el ratón o el
+En <https://lostmanu.github.io/dendrita/dibuja/> (o en local, `demo/dibuja/index.html`) dibujas con el ratón o el
 dedo y la red adivina lo que es mientras dibujas. Tiene dos modos:
 
 | Modo | Datos de entrenamiento | Red | Acierto en el examen |
